@@ -1,4 +1,4 @@
-FROM node:14.18.2-bullseye
+FROM node:14.21.3-bullseye@sha256:c0bff0d29a742f40650d5f0305dd581351c10954e6cb6676fc96f47590b9666e
 
 LABEL maintainer "ODL DevOps <mitx-devops@mit.edu>"
 
