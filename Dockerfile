@@ -1,7 +1,7 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # hadolint global ignore=DL3008
 
-FROM mitodl/ol-python-base:3.11 AS base
+FROM mitodl/ol-python-base:3.11@sha256:7653b5829808dc13f26d65144a08d793e1c4837df7f23efbfce7ab1c9e5e3f14 AS base
 LABEL maintainer="ODL DevOps <mitx-devops@mit.edu>"
 
 # All required apt packages (git, curl, libjpeg-dev, zlib1g-dev, net-tools,
@@ -23,7 +23,7 @@ RUN --mount=type=cache,target=/opt/uv-cache,uid=1000,gid=1000 \
     uv sync --frozen --no-install-project --no-dev
 
 # ─── Node / frontend asset build ─────────────────────────────────────────────
-FROM node:14.18.2 AS node_builder
+FROM node:14.18.2@sha256:e5c6aac226819f88d6431a56f502972d323d052b1b6108094ba7e6b07154a542 AS node_builder
 COPY . /src
 WORKDIR /src
 RUN yarn install --immutable
