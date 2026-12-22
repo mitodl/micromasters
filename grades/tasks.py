@@ -5,6 +5,7 @@ import logging
 
 from celery import group
 from celery.result import GroupResult
+from django.conf import settings
 from django.contrib.auth import get_user_model
 
 from django.core.cache import caches
@@ -35,6 +36,10 @@ def find_course_runs_and_freeze_grades():
     Returns:
         None
     """
+    if not settings.FINAL_GRADE_FREEZE_ENABLED:
+        log.info("Final grade freezing disabled via FINAL_GRADE_FREEZE_ENABLED")
+        return
+
     runs_to_freeze = CourseRun.get_freezable()
     for run in runs_to_freeze:
         freeze_course_run_final_grades.delay(run.id)
@@ -51,6 +56,10 @@ def freeze_course_run_final_grades(course_run_id):
     Returns:
         None
     """
+    if not settings.FINAL_GRADE_FREEZE_ENABLED:
+        log.info("Final grade freezing disabled via FINAL_GRADE_FREEZE_ENABLED")
+        return
+
     course_run = CourseRun.objects.get(id=course_run_id)
     # no need to do anything if the course run is not ready
     if not course_run.can_freeze_grades:
@@ -129,6 +138,10 @@ def freeze_users_final_grade_async(user_ids, course_run_id):
     Returns:
         None
     """
+    if not settings.FINAL_GRADE_FREEZE_ENABLED:
+        log.info("Final grade freezing disabled via FINAL_GRADE_FREEZE_ENABLED")
+        return
+
     # pylint: disable=bare-except
     course_run = CourseRun.objects.get(id=course_run_id)
     for user in User.objects.filter(id__in=user_ids):

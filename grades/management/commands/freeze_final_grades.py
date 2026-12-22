@@ -1,6 +1,7 @@
 """
 Freezes final grades for a course
 """
+from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import BaseCommand, CommandError
 
@@ -19,6 +20,8 @@ class Command(BaseCommand):
         parser.add_argument("edx_course_key", help="the edx_course_key for the course run")
 
     def handle(self, *args, **kwargs):  # pylint: disable=unused-argument
+        if not settings.FINAL_GRADE_FREEZE_ENABLED:
+            raise CommandError('Final grade freezing is disabled via FINAL_GRADE_FREEZE_ENABLED')
         edx_course_key = kwargs.get('edx_course_key')
         try:
             run = CourseRun.objects.get(edx_course_key=edx_course_key)

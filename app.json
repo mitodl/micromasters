@@ -59,6 +59,10 @@
       "description": "Enables or disables edx batch updates (default: true)",
       "required": false
     },
+    "FINAL_GRADE_FREEZE_ENABLED": {
+      "description": "Enables or disables the tasks that freeze final grades (default: true)",
+      "required": false
+    },
     "EDXORG_BASE_URL": {
       "description": "The base URL of the edX instance to use for logging in.",
       "required": true

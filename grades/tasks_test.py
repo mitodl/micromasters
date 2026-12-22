@@ -5,6 +5,8 @@ from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from django.core.cache import caches
+from django.core.management import CommandError, call_command
+from django.test import override_settings
 from django_redis import get_redis_connection
 
 from courses.factories import CourseRunFactory
@@ -56,6 +58,35 @@ class GradeTasksTests(MockedESTestCase):
         assert mock_freeze.delay.call_count == len(self.all_freezable_runs)
         for run in self.all_freezable_runs:
             mock_freeze.delay.assert_any_call(run.id)
+
+    @override_settings(FINAL_GRADE_FREEZE_ENABLED=False)
+    @patch('grades.tasks.freeze_course_run_final_grades', autospec=True)
+    def test_find_course_runs_disabled(self, mock_freeze):
+        """No course runs should be queued if freezing is disabled"""
+        tasks.find_course_runs_and_freeze_grades.delay()
+        mock_freeze.delay.assert_not_called()
+
+    @override_settings(FINAL_GRADE_FREEZE_ENABLED=False)
+    def test_freeze_course_run_disabled(self):
+        """The course run should not be marked as pending or complete if freezing is disabled"""
+        # course_run2 has no users left to freeze, so it would otherwise be marked complete
+        for run in self.all_freezable_runs:
+            tasks.freeze_course_run_final_grades.delay(run.id)
+            assert CourseRunGradingStatus.objects.filter(course_run=run).exists() is False
+        assert FinalGrade.objects.exists() is False
+
+    @override_settings(FINAL_GRADE_FREEZE_ENABLED=False)
+    @patch('grades.api.freeze_user_final_grade', autospec=True)
+    def test_freeze_users_disabled(self, mock_freeze_func):
+        """Already queued subtasks should not freeze users if freezing is disabled"""
+        tasks.freeze_users_final_grade_async.delay([user.id for user in self.users], self.course_run1.id)
+        mock_freeze_func.assert_not_called()
+
+    @override_settings(FINAL_GRADE_FREEZE_ENABLED=False)
+    def test_freeze_command_disabled(self):
+        """The management command should fail rather than report success if freezing is disabled"""
+        with self.assertRaises(CommandError):
+            call_command('freeze_final_grades', self.course_run1.edx_course_key)
 
     @patch('grades.api.freeze_user_final_grade', autospec=True)
     def test_freeze_users_final_grade_async(self, mock_freeze_func):
