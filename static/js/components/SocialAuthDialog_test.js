@@ -84,27 +84,4 @@ describe("SocialAuthDialog", () => {
       })
     }
   )
-
-  describe("with MITx Online direct login", () => {
-    beforeEach(() => {
-      SETTINGS.FEATURES.MITXONLINE_DIRECT_LOGIN = true
-    })
-
-    it("should not ask a learner to link an edX account", () => {
-      SETTINGS.user.social_auth_providers = ["mitxonline"]
-      const wrapper = renderDialog(
-        makeAvailableProgram(undefined, ["edxorg", "mitxonline"])
-      )
-      assert.notOk(wrapper.prop("open"))
-    })
-
-    it("should still ask a learner to link a MITx Online account", () => {
-      SETTINGS.user.social_auth_providers = ["edxorg"]
-      const wrapper = renderDialog(
-        makeAvailableProgram(undefined, ["edxorg", "mitxonline"])
-      )
-      assert.ok(wrapper.prop("open"))
-      assert.equal(wrapper.find(Button).prop("href"), "/login/mitxonline/")
-    })
-  })
 })

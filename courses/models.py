@@ -10,7 +10,8 @@ from django.db import models
 from django.utils.functional import cached_property
 
 from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
-                                COURSEWARE_BACKENDS)
+                                COURSEWARE_BACKENDS,
+                                SYNCED_COURSEWARE_BACKENDS)
 from grades.constants import FinalGradeStatus
 from micromasters.models import TimestampedModel
 from micromasters.utils import first_matching_item, now_in_utc
@@ -58,8 +59,14 @@ class Program(TimestampedModel):
 
     @cached_property
     def enrollable_courseware_backends(self):
-        """ Return the set of courseware backends """
-        return list({run.courseware_backend for run in self.enrollable_course_runs})
+        """
+        Return the set of courseware backends learners can enroll through. edX.org is left out:
+        learners can no longer link an edX.org account to enroll there.
+        """
+        return list({
+            run.courseware_backend for run in self.enrollable_course_runs
+            if run.courseware_backend in SYNCED_COURSEWARE_BACKENDS
+        })
 
     @cached_property
     def has_mitxonline_courses(self):
