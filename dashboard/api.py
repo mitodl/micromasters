@@ -36,9 +36,11 @@ from profiles.api import get_social_auth
 
 User = get_user_model()
 
-CACHE_KEY_FAILURE_NUMS_BY_USER = "update_cache_401_failure_numbers"
+# Only MITx Online data is refreshed now. The keys are new so that users counted or excluded
+# because of edX.org refresh failures under the old keys get MITx Online refreshes again.
+CACHE_KEY_FAILURE_NUMS_BY_USER = "update_cache_401_failure_numbers_mitxonline"
 # key that stores user ids to exclude from cache update
-CACHE_KEY_FAILED_USERS_NOT_TO_UPDATE = "failed_cache_update_users_not_to_update"
+CACHE_KEY_FAILED_USERS_NOT_TO_UPDATE = "failed_cache_update_users_not_to_update_mitxonline"
 FIELD_USER_ID_BASE_STR = "user_{0}"
 
 log = logging.getLogger(__name__)
