@@ -11,9 +11,6 @@
             Sign Out
           </a>
           {% else %}
-          {% if MITXONLINE_DIRECT_LOGIN %}
-          <a class="header-dashboard-link header-edx-signin-link" href="{% url 'signin' %}">Sign in with edX</a>
-          {% endif %}
           <a class="mdl-button button-login" href="{{ SIGN_IN_URL }}">Sign In</a>
           <a class="mdl-button button-signup" href="{{ SIGN_IN_URL }}">
             Create Account

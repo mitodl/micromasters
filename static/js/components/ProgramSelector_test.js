@@ -133,12 +133,10 @@ describe("ProgramSelector", () => {
       const wrapper = renderProgramSelector()
       assert.equal(wrapper.find(".button-login").prop("href"), "/signin/")
       assert.equal(wrapper.find(".button-signup").prop("href"), "/signin/")
-      assert.isFalse(wrapper.find(".header-edx-signin-link").exists())
     })
 
     it("links Sign In and Create Account to the MITx Online login with direct login", () => {
       SETTINGS.sign_in_url = "/login/mitxonline/"
-      SETTINGS.FEATURES.MITXONLINE_DIRECT_LOGIN = true
       const wrapper = renderProgramSelector()
       assert.equal(
         wrapper.find(".button-login").prop("href"),
@@ -147,10 +145,6 @@ describe("ProgramSelector", () => {
       assert.equal(
         wrapper.find(".button-signup").prop("href"),
         "/login/mitxonline/"
-      )
-      assert.equal(
-        wrapper.find(".header-edx-signin-link").prop("href"),
-        "/signin/"
       )
     })
   })

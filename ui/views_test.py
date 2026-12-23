@@ -126,14 +126,7 @@ class TestHomePage(ViewsTests):
         assert response.context["SIGN_IN_URL"] == mitxonline_login_url
         self.assertContains(response, f'class="mdl-button button-login" href="{mitxonline_login_url}"')
         self.assertContains(response, f'class="mdl-button button-signup" href="{mitxonline_login_url}"')
-        # the only link left to the sign in page is the edX one, for learners with an edX-based account
-        self.assertContains(response, f'href="{reverse("signin")}"', count=1)
-        self.assertContains(response, 'Sign in with edX')
-
-    def test_edx_signin_link_hidden_by_default(self):
-        """Verify that the extra 'Sign in with edX' link only shows with the MITXONLINE_DIRECT_LOGIN flag"""
-        response = self.client.get('/')
-        self.assertNotContains(response, 'Sign in with edX')
+        self.assertNotContains(response, f'href="{reverse("signin")}')
 
     @ddt.data(
         ({}, '/signin/'),
@@ -693,9 +686,7 @@ class TestProgramPage(ViewsTests):
         with self.settings(FEATURES={"MITXONLINE_DIRECT_LOGIN": True}):
             response = self.client.get(self.program_page.url)
         self.assertContains(response, f'href="{reverse("social:begin", args=["mitxonline"])}"', count=4)
-        # the only link left to the sign in page is the edX one in the header, without a program
-        self.assertContains(response, f'href="{reverse("signin")}', count=1)
-        self.assertContains(response, f'href="{reverse("signin")}"', count=1)
+        self.assertNotContains(response, f'href="{reverse("signin")}')
 
     def test_program_thumbnail_default(self):
         """Verify that a default thumbnail shows up for a live program"""
