@@ -13,7 +13,8 @@ import {
   PEARSON_PROFILE_IN_PROGRESS,
   PEARSON_PROFILE_INVALID,
   PEARSON_PROFILE_SCHEDULABLE,
-  COURSEWARE_BACKEND_EDXORG
+  COURSEWARE_BACKEND_EDXORG,
+  COURSEWARE_BACKEND_MITXONLINE
 } from "../constants"
 import type { Coupon } from "../flow/couponTypes"
 import type {
@@ -58,7 +59,7 @@ export const makeDashboard = (): Dashboard => {
 
 export const makeAvailableProgram = (
   enrolled: boolean = true,
-  backends: Array<string> = ["edxorg"]
+  backends: Array<string> = [COURSEWARE_BACKEND_MITXONLINE]
 ) => {
   const programId = newProgramId()
   return {
@@ -81,7 +82,7 @@ export const makeAvailablePrograms = (
     programpage_url:                `/page/${program.id}`,
     title:                          `AvailableProgram for ${program.id}`,
     total_courses:                  1,
-    enrollable_courseware_backends: ["edxorg"]
+    enrollable_courseware_backends: [COURSEWARE_BACKEND_MITXONLINE]
   }))
 }
 

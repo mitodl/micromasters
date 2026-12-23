@@ -22,7 +22,7 @@ def test_signin_redirect(browser, logged_in_staff, mocker, settings):
     base_url = '{uri.scheme}://{uri.netloc}/'.format(uri=urlparse(browser.driver.current_url))
     assert dashboard_patch.called
     assert browser.driver.current_url == f"{base_url}signin/?next=/dashboard/"
-    assert browser.driver.find_element_by_css_selector("a.signup-modal-button").text == "CONTINUE WITH EDX"
+    assert browser.driver.find_element_by_css_selector("a.signup-modal-button").text == "CONTINUE WITH MITX ONLINE"
 
 
 @pytest.mark.parametrize("next_url", [None, "/dashboard/"])
@@ -35,20 +35,16 @@ def test_signin_page_no_program(browser, logged_in_staff, mocker, settings, next
     print(browser.driver.page_source)
     continue_button = browser.driver.find_element_by_css_selector("a.signup-modal-button")
 
-    assert continue_button.text == "CONTINUE WITH EDX"
-    assert continue_button.get_attribute("href") == f"{base_url}login/edxorg/{qs}"
+    assert continue_button.text == "CONTINUE WITH MITX ONLINE"
+    assert continue_button.get_attribute("href") == f"{base_url}login/mitxonline/{qs}"
 
 
 @pytest.mark.parametrize("next_url", [None, "/dashboard/"])
-@pytest.mark.parametrize("has_mitxonline_run, backend, button_text", [
-    (True, BACKEND_MITX_ONLINE, "CONTINUE WITH MITX ONLINE"),
-    (False, BACKEND_EDX_ORG, "CONTINUE WITH EDX"),
-])
+@pytest.mark.parametrize("backend", [BACKEND_MITX_ONLINE, BACKEND_EDX_ORG])
 def test_signin_page_program(
-    browser, logged_in_staff, mocker, settings, next_url, has_mitxonline_run, backend, button_text
+    browser, logged_in_staff, mocker, settings, next_url, backend
 ):  # pylint: disable=too-many-arguments
-    """Test the redirect behavior. If the dashboard API returns a 401 it should handle it properly."""
-    settings.FEATURES["MITXONLINE_LOGIN"] = True
+    """The sign in page offers the MITx Online login for every program, including ones with edX.org runs"""
     program = ProgramFactory.create()
     CourseRunFactory.create(course__program=program, courseware_backend=backend)
     next_params = {'next': next_url} if next_url else {}
@@ -59,5 +55,5 @@ def test_signin_page_program(
     base_url = '{uri.scheme}://{uri.netloc}/'.format(uri=urlparse(browser.driver.current_url))
     continue_button = browser.driver.find_element_by_css_selector("a.signup-modal-button")
 
-    assert continue_button.text == button_text
-    assert continue_button.get_attribute("href") == f"{base_url}login/{backend}/{next_qs}"
+    assert continue_button.text == "CONTINUE WITH MITX ONLINE"
+    assert continue_button.get_attribute("href") == f"{base_url}login/mitxonline/{next_qs}"

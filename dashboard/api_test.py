@@ -2149,7 +2149,7 @@ def _make_fake_real_user():
     user.profile.fake_user = False
     user.profile.save()
     now = now_in_utc()
-    UserCacheRefreshTimeFactory.create(user=user, enrollment=now, certificate=now, current_grade=now)
+    UserCacheRefreshTimeFactory.create(user=user, enrollment_mitxonline=now, current_grade_mitxonline=now)
     return user
 
 
@@ -2221,32 +2221,48 @@ def test_calculate_missing_social_auth(users_without_with_cache):
     assert sorted(api.calculate_users_to_refresh_in_bulk()) == sorted([user.id for user in needs_update[1:]])
 
 
-@pytest.mark.parametrize("enrollment,certificate,current_grade,expired", [
-    [None, 0, 0, True],
-    [0, None, 0, True],
-    [0, 0, None, True],
-    [-5, 0, 0, False],
-    [0, -5, 0, False],
-    [0, 0, -5, False],
-    [5, 0, 0, True],
-    [0, 5, 0, True],
-    [0, 0, 5, True],
+@pytest.mark.parametrize("enrollment,current_grade,expired", [
+    [None, 0, True],
+    [0, None, True],
+    [-5, 0, False],
+    [0, -5, False],
+    [5, 0, True],
+    [0, 5, True],
 ])
-def test_calculate_expired(users_without_with_cache, enrollment, certificate, current_grade, expired):
+def test_calculate_expired(users_without_with_cache, enrollment, current_grade, expired):
     """
-    Users with some part of their cache that is expired should show up as needing update
+    Users with some part of their MITx Online cache that is expired should show up as needing update
     """
     needs_update, up_to_date = users_without_with_cache
     cache = up_to_date[0].usercacherefreshtime
-    cache.enrollment = now_in_utc() - timedelta(hours=6, minutes=enrollment - 1) if enrollment is not None else None
-    cache.certificate = now_in_utc() - timedelta(hours=6, minutes=certificate - 1) if certificate is not None else None
-    cache.current_grade = (
+    cache.enrollment_mitxonline = (
+        now_in_utc() - timedelta(hours=6, minutes=enrollment - 1) if enrollment is not None else None
+    )
+    cache.current_grade_mitxonline = (
         now_in_utc() - timedelta(hours=6, minutes=current_grade - 1) if current_grade is not None else None
     )
     cache.save()
 
     expected = needs_update + [up_to_date[0]] if expired else needs_update
     assert sorted(api.calculate_users_to_refresh_in_bulk()) == sorted([user.id for user in expected])
+
+
+def test_calculate_ignores_edxorg_cache(users_without_with_cache):
+    """
+    edX.org data is no longer refreshed: edX.org-only users aren't selected, and old edX.org
+    timestamps don't make a MITx Online user stale
+    """
+    needs_update, up_to_date = users_without_with_cache
+    edx_only = up_to_date[0]
+    edx_only.social_auth.filter(provider=BACKEND_MITX_ONLINE).delete()
+    edx_only.usercacherefreshtime.delete()
+    assert edx_only.social_auth.filter(provider=BACKEND_EDX_ORG).exists()
+    old = now_in_utc() - timedelta(days=30)
+    cache = up_to_date[1].usercacherefreshtime
+    cache.enrollment = cache.certificate = cache.current_grade = old
+    cache.save()
+
+    assert sorted(api.calculate_users_to_refresh_in_bulk()) == sorted([user.id for user in needs_update])
 
 
 def test_calculate_exclude_users(users_without_with_cache, patched_redis_keys):

@@ -180,7 +180,6 @@ def get_info_for_program(mmtrack):
     """
     # basic data for the program
     backend = BACKEND_MITX_ONLINE if mmtrack.program.has_mitxonline_courses else BACKEND_EDX_ORG
-    print(has_social_auth(mmtrack.user, backend))
     data = {
         "id": mmtrack.program.pk,
         "description": mmtrack.program.description,
@@ -650,16 +649,18 @@ def calculate_users_to_refresh_in_bulk():
     """
     refresh_time_limit = now_in_utc() - datetime.timedelta(hours=6)
 
-    all_users = User.objects.filter(is_active=True, profile__fake_user=False).exclude(social_auth=None)
+    # only MITx Online data is still refreshed (see SYNCED_COURSEWARE_BACKENDS)
+    all_users = User.objects.filter(
+        is_active=True, profile__fake_user=False, social_auth__provider=BACKEND_MITX_ONLINE
+    ).distinct()
 
     con = get_redis_connection("redis")
     user_ids_invalid_credentials = con.smembers(CACHE_KEY_FAILED_USERS_NOT_TO_UPDATE)
 
     # If one of these fields is null in the database the gte expression will be false, so we will refresh those users
     users_not_expired = all_users.filter(
-        usercacherefreshtime__enrollment__gte=refresh_time_limit,
-        usercacherefreshtime__certificate__gte=refresh_time_limit,
-        usercacherefreshtime__current_grade__gte=refresh_time_limit
+        usercacherefreshtime__enrollment_mitxonline__gte=refresh_time_limit,
+        usercacherefreshtime__current_grade_mitxonline__gte=refresh_time_limit
     )
 
     only_dedp_users = []
