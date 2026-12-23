@@ -109,6 +109,32 @@ class TestHomePage(ViewsTests):
         response = self.client.get('/')
         self.assertContains(response, 'Sign Out')
 
+    def test_login_button_links_to_signin_page(self):
+        """Verify that the login buttons link to the MicroMasters sign in page by default"""
+        response = self.client.get('/')
+        assert response.context["SIGN_IN_URL"] == reverse('signin')
+        self.assertContains(response, f'class="mdl-button button-login" href="{reverse("signin")}"')
+
+    def test_login_button_links_to_mitxonline_login(self):
+        """Verify that the login buttons start the MITx Online login when the MITXONLINE_DIRECT_LOGIN flag is set"""
+        with self.settings(FEATURES={"MITXONLINE_DIRECT_LOGIN": True}):
+            response = self.client.get('/')
+        mitxonline_login_url = reverse('social:begin', args=['mitxonline'])
+        assert response.context["SIGN_IN_URL"] == mitxonline_login_url
+        self.assertContains(response, f'class="mdl-button button-login" href="{mitxonline_login_url}"')
+        self.assertContains(response, f'class="mdl-button button-signup" href="{mitxonline_login_url}"')
+        self.assertNotContains(response, f'href="{reverse("signin")}"')
+
+    def test_signin_page_available_with_mitxonline_direct_login_flag(self):
+        """
+        Verify that the sign in page still works when the MITXONLINE_DIRECT_LOGIN flag is set, so existing
+        learners can still log in to their dashboard (e.g. to view program letters)
+        """
+        with self.settings(FEATURES={"MITXONLINE_DIRECT_LOGIN": True}):
+            response = self.client.get(reverse('signin'))
+        assert response.status_code == status.HTTP_200_OK
+        self.assertContains(response, reverse('social:begin', args=['edxorg']))
+
     def test_index_context_anonymous(self):
         """
         Assert context values when anonymous
@@ -597,6 +623,18 @@ class TestProgramPage(ViewsTests):
         CourseFactory.create(program=self.program_page.program)
         response = self.client.get(self.program_page.url)
         self.assertContains(response, "Create Account")
+
+    def test_create_account_links_to_signin_page(self):
+        """Verify that the hero buttons link to the MicroMasters sign in page with the program by default"""
+        response = self.client.get(self.program_page.url)
+        self.assertContains(response, f'href="{reverse("signin")}?program={self.program_page.program.id}"', count=2)
+
+    def test_create_account_links_to_mitxonline_login(self):
+        """Verify that the header and hero buttons start the MITx Online login when the MITXONLINE_DIRECT_LOGIN flag is set"""
+        with self.settings(FEATURES={"MITXONLINE_DIRECT_LOGIN": True}):
+            response = self.client.get(self.program_page.url)
+        self.assertContains(response, f'href="{reverse("social:begin", args=["mitxonline"])}"', count=4)
+        self.assertNotContains(response, f'href="{reverse("signin")}')
 
     def test_program_thumbnail_default(self):
         """Verify that a default thumbnail shows up for a live program"""

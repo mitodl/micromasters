@@ -248,6 +248,7 @@ TEMPLATES = [
                 'social_django.context_processors.login_redirect',
                 'ui.context_processors.api_keys',
                 'ui.context_processors.do_not_track',
+                'ui.context_processors.sign_in',
             ],
         },
     },
