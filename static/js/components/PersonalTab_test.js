@@ -74,13 +74,28 @@ describe("PersonalTab", () => {
   })
 
   it("should not show the terms of service statement by default", () => {
-    const wrapper = renderPersonalTab()
+    const newProfile = { ...USER_PROFILE_RESPONSE, filled_out: false }
+    const wrapper = renderPersonalTab(null, {
+      uneditedProfile: newProfile,
+      profile:         newProfile
+    })
     assert.isFalse(wrapper.find(".profile-terms-of-service-text").exists())
   })
 
-  it("should show the terms of service statement with MITx Online direct login", () => {
+  it("should not show the terms of service statement to a learner editing a completed profile", () => {
     SETTINGS.FEATURES.MITXONLINE_DIRECT_LOGIN = true
     const wrapper = renderPersonalTab()
+    assert.isTrue(USER_PROFILE_RESPONSE.filled_out)
+    assert.isFalse(wrapper.find(".profile-terms-of-service-text").exists())
+  })
+
+  it("should show the terms of service statement to a new learner with MITx Online direct login", () => {
+    SETTINGS.FEATURES.MITXONLINE_DIRECT_LOGIN = true
+    const newProfile = { ...USER_PROFILE_RESPONSE, filled_out: false }
+    const wrapper = renderPersonalTab(null, {
+      uneditedProfile: newProfile,
+      profile:         newProfile
+    })
     const terms = wrapper.find(".profile-terms-of-service-text")
     assert.include(terms.text(), "MITx MicroMasters Terms of Service")
     assert.equal(

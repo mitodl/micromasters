@@ -134,11 +134,15 @@ class TestHomePage(ViewsTests):
     )
     @ddt.unpack
     def test_coupon_toast_links(self, features, expected_url):
-        """Verify that the coupon toast links follow the MITXONLINE_DIRECT_LOGIN flag"""
+        """
+        Verify that the coupon toast links follow the MITXONLINE_DIRECT_LOGIN flag and carry the coupon
+        destination, so the learner comes back to the dashboard with the coupon after signing in
+        """
         with self.settings(FEATURES=features):
             response = self.client.get('/?next=/dashboard%3Fcoupon%3DABC')
-        self.assertContains(response, f'<a class="mm-minor-action" href="{expected_url}">Sign In</a>')
-        self.assertContains(response, f'<a class="mm-minor-action" href="{expected_url}">Create Account</a>')
+        href = f'{expected_url}?next=%2Fdashboard%3Fcoupon%3DABC'
+        self.assertContains(response, f'<a class="mm-minor-action" href="{href}">Sign In</a>')
+        self.assertContains(response, f'<a class="mm-minor-action" href="{href}">Create Account</a>')
 
     def test_signin_page_available_with_mitxonline_direct_login_flag(self):
         """

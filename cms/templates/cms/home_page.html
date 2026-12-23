@@ -66,10 +66,12 @@
                 <i class="material-icons close-icon">close</i>
               </button>
             </div>
+            {% with coupon_next="/dashboard?coupon="|add:coupon_code %}
             <ul class="toast-actions">
-              <li><a class="mm-minor-action" href="{{ SIGN_IN_URL }}">Sign In</a></li>
-              <li><a class="mm-minor-action" href="{{ SIGN_IN_URL }}">Create Account</a></li>
+              <li><a class="mm-minor-action" href="{{ SIGN_IN_URL }}?next={{ coupon_next|urlencode:'' }}">Sign In</a></li>
+              <li><a class="mm-minor-action" href="{{ SIGN_IN_URL }}?next={{ coupon_next|urlencode:'' }}">Create Account</a></li>
             </ul>
+            {% endwith %}
           </div>
         {% endif %}
         <div class="banner-wrapper-content">
