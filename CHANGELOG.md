@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [2026.12.23.1] - 2026-12-23
+
+### Changes
+
+- **Add Optibot configuration** (#5593) by tmacey@mit.edu
+- **Assert uv.lock stays on revision 5** (#5592) by nlevesq@mit.edu
+- **Assert uv.lock stays on revision 5** (#5592) by nlevesq@mit.edu
+- **Assert uv.lock stays on revision 5** (#5592) by nlevesq@mit.edu
+- **Assert uv.lock stays on revision 5** (#5592) by nlevesq@mit.edu
+
 ## [2026.11.5.1] - 2026-11-05
 
 ### Changes
