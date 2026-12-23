@@ -163,6 +163,27 @@ export default class PersonalTab extends React.Component {
               <PersonalForm {...this.props} validator={personalValidation} />
             </CardContent>
           </Card>
+          {SETTINGS.FEATURES.MITXONLINE_DIRECT_LOGIN ? (
+            // direct login skips the sign in page, which is where learners otherwise see this
+            <p className="profile-terms-of-service-text">
+              By creating a MicroMasters account, I certify that I agree with{" "}
+              <a
+                href="/terms_of_service"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                MITx MicroMasters Terms of Service
+              </a>
+              . Read our{" "}
+              <a
+                href="http://web.mit.edu/referencepubs/nondiscrimination/index.html"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Nondiscrimination Policy.
+              </a>
+            </p>
+          ) : null}
           <ProfileProgressControls
             {...this.props}
             nextUrl="/profile/education"

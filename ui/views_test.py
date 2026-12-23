@@ -6,13 +6,16 @@ from unittest.mock import patch, Mock
 
 import ddt
 from django.db.models.signals import post_save
-from django.test import override_settings
+from django.test import RequestFactory, override_settings
 from django.urls import reverse
 from factory import Iterator
 from factory.django import mute_signals
 from factory.fuzzy import FuzzyText
 from rest_framework import status
 from rolepermissions.permissions import available_perm_status
+from social_core.exceptions import AuthFailed
+from social_django.middleware import SocialAuthExceptionMiddleware
+from social_django.utils import load_strategy
 from wagtail.images.models import Image
 from wagtail.images.tests.utils import get_test_image_file
 
@@ -384,6 +387,20 @@ class DashboardTests(ViewsTests):
             f"/login/mitxonline/?next={DASHBOARD_URL}",
             fetch_redirect_response=False,
         )
+
+    def test_login_error_redirect_mitxonline_direct_login(self):
+        """
+        Verify that a failed login still goes to the sign in page, not back to the MITx Online login,
+        when LOGIN_URL points at the MITx Online login
+        """
+        request = RequestFactory().get(reverse('social:complete', args=['mitxonline']))
+        request.session = {}
+        with self.settings(LOGIN_URL="/login/mitxonline/"):
+            request.social_strategy = load_strategy(request)
+            redirect_uri = SocialAuthExceptionMiddleware(lambda req: None).get_redirect_uri(
+                request, AuthFailed('mitxonline', 'failed')
+            )
+        assert redirect_uri == reverse('signin')
 
     def test_js_settings_mitxonline_direct_login(self):
         """Verify that the React pages get the sign in URL and the MITXONLINE_DIRECT_LOGIN flag"""

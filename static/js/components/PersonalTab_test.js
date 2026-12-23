@@ -1,3 +1,4 @@
+/* global SETTINGS: false */
 import React from "react"
 import PropTypes from "prop-types"
 import { Provider } from "react-redux"
@@ -70,5 +71,24 @@ describe("PersonalTab", () => {
       .find("Select")
       .props()
     assert.equal(props.value, selectedProgram.id)
+  })
+
+  it("should not show the terms of service statement by default", () => {
+    const wrapper = renderPersonalTab()
+    assert.isFalse(wrapper.find(".profile-terms-of-service-text").exists())
+  })
+
+  it("should show the terms of service statement with MITx Online direct login", () => {
+    SETTINGS.FEATURES.MITXONLINE_DIRECT_LOGIN = true
+    const wrapper = renderPersonalTab()
+    const terms = wrapper.find(".profile-terms-of-service-text")
+    assert.include(terms.text(), "MITx MicroMasters Terms of Service")
+    assert.equal(
+      terms
+        .find("a")
+        .at(0)
+        .prop("href"),
+      "/terms_of_service"
+    )
   })
 })

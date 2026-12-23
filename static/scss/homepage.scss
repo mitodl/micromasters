@@ -125,6 +125,17 @@ a {
       a.header-dashboard-link:hover {
         text-decoration: underline;
       }
+
+      // keeps Sign In and Create Account side by side on phones
+      a.header-edx-signin-link {
+        @include breakpoint(phone) {
+          display: block;
+          width: 100%;
+          margin: 0;
+          padding: 0 0 8px;
+          font-size: 14px;
+        }
+      }
     }
   }
 }

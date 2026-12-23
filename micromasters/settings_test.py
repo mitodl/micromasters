@@ -8,6 +8,7 @@ from unittest import mock
 
 from django.conf import settings
 from django.test import TestCase
+from django.urls import reverse
 
 REQUIRED_SETTINGS = {
     "MAILGUN_URL": "mailgun.fake.url",
@@ -56,4 +57,4 @@ class TestSettings(TestCase):
     def test_login_url_mitxonline_direct_login(self):
         """LOGIN_URL should be the MITx Online login if FEATURE_MITXONLINE_DIRECT_LOGIN is set"""
         settings_vars = self.patch_settings({**REQUIRED_SETTINGS, "FEATURE_MITXONLINE_DIRECT_LOGIN": "True"})
-        assert settings_vars["LOGIN_URL"] == "/login/mitxonline/"
+        assert settings_vars["LOGIN_URL"] == reverse("social:begin", args=["mitxonline"])
