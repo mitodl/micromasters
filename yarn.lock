@@ -8453,7 +8453,7 @@ __metadata:
     sass-lint: ^1.10.2
     sass-loader: 10
     searchkit: 2.4.4
-    serialize-javascript: ^3.1.0
+    serialize-javascript: ^7.0.0
     sinon: ^2.3.1
     slick-carousel: ^1.6.0
     striptags: 3.2.0
@@ -11832,12 +11832,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"serialize-javascript@npm:^3.1.0":
-  version: 3.1.0
-  resolution: "serialize-javascript@npm:3.1.0"
-  dependencies:
-    randombytes: ^2.1.0
-  checksum: 0fc0131a78168d6237cfe1b21564f20a3b9b72e8ceebb21935baacf026631ed636912c20c7e9fa721a8f27a247e6f9849e705f27032d19863333c2cfab16d1c9
+"serialize-javascript@npm:^7.0.0":
+  version: 7.1.6
+  resolution: "serialize-javascript@npm:7.1.6"
+  checksum: 02a1635ef273df9d7dc1fc38c2f017a5e13721c46c3fb29ab8e0ca8d8662a6be260c7491e8d3f76743a24b28bfbd8c82d8567ac0ba6db6813c92ceb2317402d6
   languageName: node
   linkType: hard
 
