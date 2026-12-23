@@ -4,6 +4,7 @@ Tests for serializers
 
 from unittest.mock import Mock
 
+from backends.constants import BACKEND_MITX_ONLINE
 from cms.factories import ProgramPageFactory
 from cms.models import HomePage
 from courses.factories import CourseFactory, CourseRunFactory, ProgramFactory
@@ -76,7 +77,7 @@ class ProgramSerializerTests(MockedESTestCase):
         super().setUpTestData()
 
         cls.program = ProgramFactory.create()
-        cls.course_run = CourseRunFactory.create(course__program=cls.program)
+        cls.course_run = CourseRunFactory.create(course__program=cls.program, courseware_backend=BACKEND_MITX_ONLINE)
         cls.user = UserFactory.create()
         cls.context = {
             "request": Mock(user=cls.user)
@@ -94,7 +95,7 @@ class ProgramSerializerTests(MockedESTestCase):
             'enrolled': False,
             'total_courses': 1,
             'topics': [{'name': topic.name} for topic in self.program.topics.iterator()],
-            "enrollable_courseware_backends": ["edxorg"],
+            "enrollable_courseware_backends": [BACKEND_MITX_ONLINE],
         }
 
     def test_program_with_programpage(self):
@@ -112,7 +113,7 @@ class ProgramSerializerTests(MockedESTestCase):
             'enrolled': False,
             'total_courses': 1,
             'topics': [{'name': topic.name} for topic in self.program.topics.iterator()],
-            "enrollable_courseware_backends": ["edxorg"],
+            "enrollable_courseware_backends": [BACKEND_MITX_ONLINE],
         }
         assert len(programpage.url) > 0
 
@@ -129,7 +130,7 @@ class ProgramSerializerTests(MockedESTestCase):
             'enrolled': True,
             'total_courses': 1,
             'topics': [{'name': topic.name} for topic in self.program.topics.iterator()],
-            "enrollable_courseware_backends": ["edxorg"],
+            "enrollable_courseware_backends": [BACKEND_MITX_ONLINE],
         }
 
     def test_program_courses(self):
@@ -145,7 +146,7 @@ class ProgramSerializerTests(MockedESTestCase):
             'enrolled': False,
             'total_courses': 6,
             'topics': [{'name': topic.name} for topic in self.program.topics.iterator()],
-            "enrollable_courseware_backends": ["edxorg"],
+            "enrollable_courseware_backends": [BACKEND_MITX_ONLINE],
         }
 
 

@@ -17,7 +17,7 @@ from edx_api.client import EdxApi
 
 from backends import utils
 from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
-                                COURSEWARE_BACKEND_URL, COURSEWARE_BACKENDS)
+                                COURSEWARE_BACKEND_URL, SYNCED_COURSEWARE_BACKENDS)
 from backends.exceptions import InvalidCredentialStored
 from backends.utils import has_social_auth
 from courses.models import CourseRun, ElectiveCourse, Program
@@ -140,7 +140,7 @@ def get_user_program_info(user, *, update_cache=True):
     """
     invalid_backend_credentials = []
     if update_cache:
-        for backend in COURSEWARE_BACKENDS:
+        for backend in SYNCED_COURSEWARE_BACKENDS:
             try:
                 update_cache_for_backend(user, backend)
             except InvalidCredentialStored:

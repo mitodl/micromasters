@@ -8,6 +8,7 @@ from ddt import data, ddt, unpack
 from django.core.exceptions import ImproperlyConfigured
 from django.test import override_settings
 
+from backends.constants import BACKEND_EDX_ORG, BACKEND_MITX_ONLINE
 from courses.factories import CourseFactory, CourseRunFactory, ProgramFactory
 from courses.models import CourseRun
 from exams.factories import ExamRunFactory
@@ -75,6 +76,14 @@ class ProgramTests(MockedESTestCase):
         CourseRunFactory.create(course__program=program, enrollment_start=None, enrollment_end=None)
 
         assert list(program.enrollable_course_runs.order_by("id")) == enrollable_runs
+
+    def test_enrollable_courseware_backends(self):
+        """ Test that enrollable_courseware_backends leaves out edX.org, which learners can no longer link """
+        program = ProgramFactory.create()
+        CourseRunFactory.create(course__program=program, courseware_backend=BACKEND_EDX_ORG)
+        CourseRunFactory.create(course__program=program, courseware_backend=BACKEND_MITX_ONLINE)
+
+        assert program.enrollable_courseware_backends == [BACKEND_MITX_ONLINE]
 
 
 def from_weeks(weeks, now=None):

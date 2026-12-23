@@ -15,7 +15,8 @@ from edx_api.client import EdxApi
 from edx_api.enrollments import Enrollments
 
 from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
-                                COURSEWARE_BACKEND_URL, COURSEWARE_BACKENDS)
+                                COURSEWARE_BACKEND_URL, COURSEWARE_BACKENDS,
+                                SYNCED_COURSEWARE_BACKENDS)
 from backends.exceptions import InvalidCredentialStored
 from cms.factories import CourseCertificateSignatoriesFactory
 from courses.factories import (CourseFactory, CourseRunFactory,
@@ -1449,15 +1450,18 @@ class UserProgramInfoIntegrationTest(MockedESTestCase):
     @ddt.data([[True], [False]])
     @patch('backends.edxorg.EdxOrgOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
     @patch('dashboard.api_edx_cache.CachedEdxDataApi.update_cache_if_expired', new_callable=MagicMock)
-    def test_format(self, update_cache, mock_cache_refresh, mock_refresh_token):
-        """Test that get_user_program_info fetches edx data and returns a list of Program data"""
+    def test_format(self, update_cache, mock_cache_refresh, mock_refresh_token):  # pylint: disable=unused-argument
+        """
+        Test that get_user_program_info returns a list of Program data, without refreshing
+        the edX.org data of a learner who only has an edX.org social auth
+        """
         result = api.get_user_program_info(self.user)
-        assert mock_refresh_token.call_count == (1 if update_cache else 0)
-        assert mock_cache_refresh.call_count == (len(CachedEdxDataApi.EDX_SUPPORTED_CACHES) if update_cache else 0)
+        assert mock_refresh_token.call_count == 0
+        assert mock_cache_refresh.call_count == 0
 
         assert isinstance(result, dict)
         assert 'is_edx_data_fresh' in result
-        assert result['is_edx_data_fresh'] is False
+        assert result['is_edx_data_fresh'] is True
         assert 'programs' in result
         assert len(result['programs']) == 2
         for i in range(2):
@@ -1622,9 +1626,10 @@ class UserProgramInfoIntegrationTest(MockedESTestCase):
     @patch('dashboard.api.update_cache_for_backend', autospec=True, return_value=True)
     def test_exception_in_refresh_cache(self, mock_cache_refresh):
         """Test in case the backend refresh cache raises any other exception"""
+        UserSocialAuthFactory.create(user=self.user, provider=BACKEND_MITX_ONLINE)
         mock_cache_refresh.side_effect = ZeroDivisionError
         result = api.get_user_program_info(self.user)
-        assert mock_cache_refresh.call_count == 2
+        assert mock_cache_refresh.call_count == len(SYNCED_COURSEWARE_BACKENDS)
         assert isinstance(result, dict)
         assert 'is_edx_data_fresh' in result
         assert result['is_edx_data_fresh'] is False
@@ -1655,7 +1660,7 @@ class UserProgramInfoIntegrationTest(MockedESTestCase):
         add_paid_order_for_course(self.user, current_run)
 
         result = api.get_user_program_info(self.user)
-        assert mock_cache_refresh.call_count == 2
+        mock_cache_refresh.assert_called_once_with(self.user, BACKEND_MITX_ONLINE)
 
         assert len(result['programs']) == 2
         for program_result in result['programs']:
@@ -1665,11 +1670,13 @@ class UserProgramInfoIntegrationTest(MockedESTestCase):
 
     @patch('dashboard.api.update_cache_for_backend', autospec=True, return_value=True)
     @ddt.data(
-        [BACKEND_EDX_ORG],
-        [BACKEND_MITX_ONLINE],
-        [BACKEND_MITX_ONLINE, BACKEND_EDX_ORG],
+        # edX.org is no longer refreshed, so its credentials are never reported as invalid
+        ([BACKEND_EDX_ORG], []),
+        ([BACKEND_MITX_ONLINE], [BACKEND_MITX_ONLINE]),
+        ([BACKEND_MITX_ONLINE, BACKEND_EDX_ORG], [BACKEND_MITX_ONLINE]),
     )
-    def test_returns_courseruns_for_failed_cache_update(self, invalid_backends, mock_cache_refresh):  # pylint: disable=unused-argument
+    @ddt.unpack
+    def test_returns_courseruns_for_failed_cache_update(self, invalid_backends, expected_invalid_backends, mock_cache_refresh):  # pylint: disable=unused-argument
         """Test that user in enrolled in future run but not enrolled in current course runs"""
         # create course runs for mitxonline backend
         UserSocialAuthFactory.create(user=self.user, provider=BACKEND_MITX_ONLINE)
@@ -1696,13 +1703,13 @@ class UserProgramInfoIntegrationTest(MockedESTestCase):
         mock_cache_refresh.side_effect = _raise_invalid_backend
 
         result = api.get_user_program_info(self.user)
-        assert mock_cache_refresh.call_count == 2
+        mock_cache_refresh.assert_called_once_with(self.user, BACKEND_MITX_ONLINE)
 
         assert len(result['programs']) == 2
         for program_result in result['programs']:
             assert program_result is not None
             assert len(program_result['courses'][0]['runs']) == 1
-        assert result["invalid_backend_credentials"] == invalid_backends
+        assert result["invalid_backend_credentials"] == expected_invalid_backends
 
 
 class InfoProgramTest(MockedESTestCase):

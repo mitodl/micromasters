@@ -5,7 +5,7 @@ from datetime import timedelta
 
 import pytest
 
-from backends.constants import COURSEWARE_BACKENDS
+from backends.constants import BACKEND_MITX_ONLINE
 from dashboard.tasks import (LOCK_ID, batch_update_user_data,
                              batch_update_user_data_subtasks)
 from micromasters.factories import SocialUserFactory
@@ -58,10 +58,10 @@ def test_batch_update(mocker, db):  # pylint: disable=unused-argument
     assert is_near_now(lock_mock_init.call_args[0][1] - timedelta(hours=5))
     calc_mock.assert_called_once_with()
     lock_mock.acquire.assert_called_once_with()
-    assert refresh_mock.call_count == len(users) * len(COURSEWARE_BACKENDS)
-    for backend in COURSEWARE_BACKENDS:
-        for user in users:
-            refresh_mock.assert_any_call(user.id, backend)
+    # edX.org data is no longer refreshed
+    assert refresh_mock.call_count == len(users)
+    for user in users:
+        refresh_mock.assert_any_call(user.id, BACKEND_MITX_ONLINE)
     release_mock.assert_called_once_with(LOCK_ID, token)
 
 

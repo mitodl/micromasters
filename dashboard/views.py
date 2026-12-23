@@ -16,7 +16,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from backends import utils
-from backends.constants import BACKEND_MITX_ONLINE, COURSEWARE_BACKEND_URL
+from backends.constants import (BACKEND_MITX_ONLINE, COURSEWARE_BACKEND_URL,
+                                SYNCED_COURSEWARE_BACKENDS)
 from courses.models import CourseRun
 from dashboard.api import (get_user_program_info,
                            is_user_enrolled_in_exam_course)
@@ -30,6 +31,18 @@ from profiles.api import get_social_auth
 
 User = get_user_model()
 log = logging.getLogger(__name__)
+
+UNSUPPORTED_BACKEND_ERROR = "Enrollment in edX.org courses is no longer available through MicroMasters."
+
+
+def unsupported_backend_response(provider):
+    """
+    Returns an error response if MicroMasters can no longer enroll learners on the given courseware backend
+    (edX.org revoked the MicroMasters OAuth client), else None
+    """
+    if provider in SYNCED_COURSEWARE_BACKENDS:
+        return None
+    return Response(status=status.HTTP_400_BAD_REQUEST, data={'error': UNSUPPORTED_BACKEND_ERROR})
 
 
 class UserDashboard(APIView):
@@ -84,6 +97,9 @@ class UserCourseEnrollment(APIView):
         # get the credentials for the current user for edX
         course_run = CourseRun.objects.get(edx_course_key=course_id)
         provider = course_run.courseware_backend
+        error_response = unsupported_backend_response(provider)
+        if error_response is not None:
+            return error_response
         user_social = get_social_auth(request.user, provider)
         try:
             utils.refresh_user_token(user_social)
@@ -165,6 +181,9 @@ class UserExamEnrollment(APIView):
             status=ExamAuthorization.STATUS_SUCCESS
         ).exists():
             raise ValidationError('user is not authorized for exam run')
+        error_response = unsupported_backend_response(provider)
+        if error_response is not None:
+            return error_response
 
         url = urljoin(COURSEWARE_BACKEND_URL[provider], f'/courses/{edx_exam_course_id}/')
         # get the credentials for the current user for edX

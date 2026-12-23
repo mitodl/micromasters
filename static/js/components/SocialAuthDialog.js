@@ -8,10 +8,7 @@ import DialogTitle from "@material-ui/core/DialogTitle"
 import Grid from "@material-ui/core/Grid"
 import R from "ramda"
 
-import {
-  COURSEWARE_BACKEND_EDXORG,
-  COURSEWARE_BACKEND_NAMES
-} from "../constants"
+import { COURSEWARE_BACKEND_NAMES } from "../constants"
 
 import type { AvailableProgram } from "../flow/enrollmentTypes"
 
@@ -22,17 +19,10 @@ type Props = {
 const SocialAuthDialog = (props: Props) => {
   const { currentProgramEnrollment } = props
   const [open, setOpen] = useState(false)
-  // With MITx Online direct login, learners are not sent to edX to link an account
-  const skippedBackends = SETTINGS.FEATURES.MITXONLINE_DIRECT_LOGIN
-    ? [COURSEWARE_BACKEND_EDXORG]
-    : []
   const missingBackend = R.head(
     R.difference(
       R.propOr([], "enrollable_courseware_backends", currentProgramEnrollment),
-      R.concat(
-        R.propOr([], "social_auth_providers", SETTINGS.user),
-        skippedBackends
-      )
+      R.propOr([], "social_auth_providers", SETTINGS.user)
     )
   )
 

@@ -9,6 +9,11 @@ COURSEWARE_BACKENDS = [
     BACKEND_MITX_ONLINE,
     BACKEND_EDX_ORG,
 ]
+# edX.org revoked the MicroMasters OAuth client, so its data is no longer refreshed:
+# the enrollments, certificates and grades already stored for it are final.
+SYNCED_COURSEWARE_BACKENDS = [
+    BACKEND_MITX_ONLINE,
+]
 COURSEWARE_BACKEND_URL = {
     BACKEND_MITX_ONLINE: MITXONLINE_CALLBACK_URL,
     BACKEND_EDX_ORG: EDXORG_CALLBACK_URL,
