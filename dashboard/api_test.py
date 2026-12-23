@@ -2277,6 +2277,21 @@ def test_calculate_exclude_users(users_without_with_cache, patched_redis_keys):
     assert sorted(api.calculate_users_to_refresh_in_bulk()) == sorted([user.id for user in expected])
 
 
+def test_calculate_ignores_old_failure_blocklist(users_without_with_cache):
+    """
+    Users excluded under the old, shared key (mostly edX.org refresh failures) still get MITx Online refreshes
+    """
+    needs_update, _ = users_without_with_cache
+    old_key = "failed_cache_update_users_not_to_update"
+    assert api.CACHE_KEY_FAILED_USERS_NOT_TO_UPDATE != old_key
+    con = get_redis_connection('redis')
+    con.sadd(old_key, needs_update[0].id)
+    try:
+        assert sorted(api.calculate_users_to_refresh_in_bulk()) == sorted([user.id for user in needs_update])
+    finally:
+        con.delete(old_key)
+
+
 def test_calculate_excludes_dedp_users(users_without_with_cache):
     """
     Users enrolled in DEDP program should be excluded
