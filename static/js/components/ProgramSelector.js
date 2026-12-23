@@ -102,12 +102,21 @@ export default class ProgramSelector extends React.Component {
       if (!SETTINGS.program) {
         return null
       }
+      const signInUrl = SETTINGS.sign_in_url || "/signin/"
       return (
         <div className="user-menu no-auth">
-          <a href="/signin/" className="mdl-button button-login">
+          {SETTINGS.FEATURES.MITXONLINE_DIRECT_LOGIN ? (
+            <a
+              href="/signin/"
+              className="header-dashboard-link header-edx-signin-link"
+            >
+              Sign in with edX
+            </a>
+          ) : null}
+          <a href={signInUrl} className="mdl-button button-login">
             Sign In
           </a>
-          <a href="/signin/" className="mdl-button button-signup">
+          <a href={signInUrl} className="mdl-button button-signup">
             Create Account
           </a>
         </div>
