@@ -144,6 +144,16 @@ class TestHomePage(ViewsTests):
         self.assertContains(response, f'<a class="mm-minor-action" href="{href}">Sign In</a>')
         self.assertContains(response, f'<a class="mm-minor-action" href="{href}">Create Account</a>')
 
+    def test_coupon_toast_links_encode_coupon_code(self):
+        """
+        Verify that a coupon code with reserved query characters survives the round trip through the login
+        """
+        with self.settings(FEATURES={"MITXONLINE_DIRECT_LOGIN": True}):
+            response = self.client.get('/?next=/dashboard%3Fcoupon%3DSAVE%252B10')
+        href = '/login/mitxonline/?next=%2Fdashboard%3Fcoupon%3DSAVE%252B10'
+        self.assertContains(response, f'<a class="mm-minor-action" href="{href}">Sign In</a>')
+        self.assertContains(response, f'<a class="mm-minor-action" href="{href}">Create Account</a>')
+
     def test_signin_page_available_with_mitxonline_direct_login_flag(self):
         """
         Verify that the sign in page still works when the MITXONLINE_DIRECT_LOGIN flag is set, so existing

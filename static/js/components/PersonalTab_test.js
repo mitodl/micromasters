@@ -89,6 +89,12 @@ describe("PersonalTab", () => {
     assert.isFalse(wrapper.find(".profile-terms-of-service-text").exists())
   })
 
+  it("should not show the terms of service statement while the profile is loading", () => {
+    SETTINGS.FEATURES.MITXONLINE_DIRECT_LOGIN = true
+    const wrapper = renderPersonalTab(null, { uneditedProfile: {} })
+    assert.isFalse(wrapper.find(".profile-terms-of-service-text").exists())
+  })
+
   it("should show the terms of service statement to a new learner with MITx Online direct login", () => {
     SETTINGS.FEATURES.MITXONLINE_DIRECT_LOGIN = true
     const newProfile = { ...USER_PROFILE_RESPONSE, filled_out: false }

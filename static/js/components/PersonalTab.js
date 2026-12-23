@@ -164,7 +164,7 @@ export default class PersonalTab extends React.Component {
             </CardContent>
           </Card>
           {SETTINGS.FEATURES.MITXONLINE_DIRECT_LOGIN &&
-          !uneditedProfile.filled_out ? (
+          uneditedProfile.filled_out === false ? (
             // direct login skips the sign in page, which is where new learners otherwise see this
               <p className="profile-terms-of-service-text">
               By creating a MicroMasters account, I certify that I agree with{" "}
