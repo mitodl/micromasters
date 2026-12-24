@@ -15,7 +15,8 @@ from edx_api.client import EdxApi
 from requests.adapters import HTTPAdapter
 from rest_framework import status
 
-from backends.constants import BACKEND_EDX_ORG, BACKEND_MITX_ONLINE
+from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
+                                COURSEWARE_BACKEND_URL)
 from cms.factories import (ImageFactory, ProgramCertificateSignatoriesFactory,
                            ProgramLetterSignatoryFactory, ProgramPageFactory)
 from courses.factories import CourseRunFactory, ProgramFactory
@@ -39,9 +40,10 @@ pytestmark = [
 
 
 def is_edxorg_url(url):
-    """True if the URL is on an edX.org host"""
+    """True if the URL is on an edX.org host or the configured edX.org backend host"""
     host = urlparse(url or '').hostname or ''
-    return host == 'edx.org' or host.endswith('.edx.org')
+    configured_host = urlparse(COURSEWARE_BACKEND_URL[BACKEND_EDX_ORG]).hostname
+    return host == 'edx.org' or host.endswith('.edx.org') or host == configured_host
 
 
 @pytest.fixture(autouse=True)
@@ -138,7 +140,7 @@ def test_dashboard(client, edxorg_learner):
     client.force_login(edxorg_learner.user)
     resp = client.get(reverse('dashboard_api', args=[edxorg_learner.user.username]))
     assert resp.status_code == status.HTTP_200_OK
-    # edX.org caches are not refreshed any more, so their old timestamps must not mark the data stale
+    # edX.org is not a synced backend, so its old cache timestamps are not checked for freshness
     assert resp.data['is_edx_data_fresh'] is True
     assert resp.data['invalid_backend_credentials'] == []
     [program] = resp.data['programs']
