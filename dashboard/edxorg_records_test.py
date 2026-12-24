@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 
 import pytest
 from django.urls import reverse
+from edx_api.client import EdxApi
 from requests.adapters import HTTPAdapter
 from rest_framework import status
 
@@ -37,19 +38,39 @@ pytestmark = [
 ]
 
 
+def is_edxorg_url(url):
+    """True if the URL is on an edX.org host"""
+    host = urlparse(url or '').hostname or ''
+    return host == 'edx.org' or host.endswith('.edx.org')
+
+
 @pytest.fixture(autouse=True)
 def no_edxorg_calls(mocker):
-    """Fail the test on any attempt to build an edX API client or to reach an edX.org host"""
-    mocker.patch('edx_api.client.EdxApi.__init__', side_effect=AssertionError('EdxApi client created'))
+    """
+    Fail the test if it built an edX API client for edX.org or sent a request to an edX.org host.
+
+    The dashboard catches and logs errors while refreshing caches, so the attempts are recorded
+    and checked at teardown instead of raised where they happen.
+    """
+    attempts = []
+    edx_api_init = EdxApi.__init__
     send = HTTPAdapter.send
 
+    def guarded_init(client, credentials, base_url, *args, **kwargs):
+        if is_edxorg_url(base_url):
+            attempts.append(f'EdxApi client for {base_url}')
+        edx_api_init(client, credentials, base_url, *args, **kwargs)
+
     def guarded_send(adapter, request, *args, **kwargs):
-        host = urlparse(request.url).hostname or ''
-        if host == 'edx.org' or host.endswith('.edx.org'):
+        if is_edxorg_url(request.url):
+            attempts.append(f'HTTP call to {request.url}')
             raise AssertionError(f'HTTP call to edX.org: {request.url}')
         return send(adapter, request, *args, **kwargs)
 
+    mocker.patch.object(EdxApi, '__init__', guarded_init)
     mocker.patch.object(HTTPAdapter, 'send', guarded_send)
+    yield
+    assert not attempts, attempts
 
 
 @pytest.fixture
@@ -117,6 +138,7 @@ def test_dashboard(client, edxorg_learner):
     client.force_login(edxorg_learner.user)
     resp = client.get(reverse('dashboard_api', args=[edxorg_learner.user.username]))
     assert resp.status_code == status.HTTP_200_OK
+    # edX.org caches are not refreshed any more, so their old timestamps must not mark the data stale
     assert resp.data['is_edx_data_fresh'] is True
     assert resp.data['invalid_backend_credentials'] == []
     [program] = resp.data['programs']
@@ -173,13 +195,15 @@ def test_learner_search_document(edxorg_learner):
     assert course['final_grade'] == 90.0
 
 
-def test_mitxonline_only_learner(client, edxorg_learner):
+def test_mitxonline_only_learner(client, mocker, edxorg_learner):
     """A learner with no edX.org username can use the dashboard and profile of a program with edX.org runs"""
+    update_cache = mocker.patch('dashboard.api.update_cache_for_backend')
     user = SocialProfileFactory.create(user__social_auth__provider=BACKEND_MITX_ONLINE).user
     enrollment = ProgramEnrollment.objects.create(user=user, program=edxorg_learner.program)
     client.force_login(user)
     resp = client.get(reverse('dashboard_api', args=[user.username]))
     assert resp.status_code == status.HTTP_200_OK
+    update_cache.assert_called_once_with(user, BACKEND_MITX_ONLINE)
     [course] = resp.data['programs'][0]['courses']
     assert course['title'] == edxorg_learner.run.course.title
     assert client.get(reverse('ui-users', args=[user.username])).status_code == status.HTTP_200_OK
