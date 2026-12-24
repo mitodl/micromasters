@@ -141,6 +141,7 @@ class CourseTests(MockedESTestCase):
         super().setUp()
         self.now = now_in_utc()
         self.mmtrack = MagicMock(wraps=MMTrack)
+        self.mmtrack.has_final_grade_paid_on_edx.return_value = False
 
     def create_run(self, course=None, start=None, end=None,
                    enr_start=None, enr_end=None, edx_key=None, title="Title",
@@ -440,14 +441,16 @@ class CourseRunTest(CourseTests):
 
     @patch('courses.models.CourseRun.is_upgradable', new_callable=PropertyMock)
     @ddt.data(
-        (True, True, True, 1.0, api.CourseRunStatus.CAN_UPGRADE),
-        (True, True, False, 0.0, api.CourseRunStatus.NOT_PASSED),
-        (True, False, True, 0.7, api.CourseRunStatus.MISSED_DEADLINE),
-        (False, False, False, 0.0, api.CourseRunStatus.CURRENTLY_ENROLLED),
+        (True, True, True, False, 1.0, api.CourseRunStatus.CAN_UPGRADE),
+        (True, True, False, False, 0.0, api.CourseRunStatus.NOT_PASSED),
+        (True, False, True, False, 0.7, api.CourseRunStatus.MISSED_DEADLINE),
+        (True, False, True, True, 0.7, api.CourseRunStatus.CHECK_IF_PASSED),
+        (True, False, False, True, 0.1, api.CourseRunStatus.CHECK_IF_PASSED),
+        (False, False, False, False, 0.0, api.CourseRunStatus.CURRENTLY_ENROLLED),
     )
     @ddt.unpack
     def test_has_final_grade_taken_before_anything_else(
-            self, has_frozen, is_upgradable, is_passed, grade, status, mock_is_upgradable):
+            self, has_frozen, is_upgradable, is_passed, has_paid, grade, status, mock_is_upgradable):
         """
         Tests that if a user has a final grade for the course,
         that is taken in account before checking anything else
@@ -467,12 +470,13 @@ class CourseRunTest(CourseTests):
             grade=grade,
             passed=is_passed,
             status=FinalGradeStatus.COMPLETE,
-            course_run_paid_on_edx=False
+            course_run_paid_on_edx=has_paid
         )
         self.mmtrack.configure_mock(**{
             'is_enrolled.return_value': True,
             'is_enrolled_mmtrack.return_value': True,
             'has_final_grade.return_value': has_frozen,
+            'has_final_grade_paid_on_edx.return_value': has_paid,
             'get_required_final_grade.return_value': final_grade,
         })
         run_status = api.get_status_for_courserun(crun, self.mmtrack)

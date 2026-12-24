@@ -382,6 +382,9 @@ def get_status_for_courserun(course_run, mmtrack):  # pylint: disable=too-many-r
     """
     enrolled = mmtrack.is_enrolled(course_run.edx_course_key)
 
+    if mmtrack.has_final_grade_paid_on_edx(course_run.edx_course_key):
+        return CourseRunUserStatus(CourseRunStatus.CHECK_IF_PASSED, course_run)
+
     if mmtrack.has_final_grade(course_run.edx_course_key):
         final_grade = get_final_grade(mmtrack, course_run)
         if course_run.has_frozen_grades:
