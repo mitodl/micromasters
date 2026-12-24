@@ -291,7 +291,6 @@ class DashboardTests(ViewsTests):
 
         ga_tracking_id = FuzzyText().fuzz()
         react_ga_debug = FuzzyText().fuzz()
-        edx_base_url = FuzzyText().fuzz()
         mitxonline_base_url = FuzzyText().fuzz()
         mitxonline_url = FuzzyText().fuzz()
         host = FuzzyText().fuzz()
@@ -299,7 +298,6 @@ class DashboardTests(ViewsTests):
         with self.settings(
             GA_TRACKING_ID=ga_tracking_id,
             REACT_GA_DEBUG=react_ga_debug,
-            EDXORG_CALLBACK_URL=edx_base_url,
             MITXONLINE_CALLBACK_URL=mitxonline_base_url,
             MITXONLINE_URL=mitxonline_url,
             WEBPACK_DEV_SERVER_HOST=host,
@@ -331,7 +329,6 @@ class DashboardTests(ViewsTests):
                     "social_auth_providers": ["edxorg", "not_edx"],
                 },
                 'host': host,
-                'edx_base_url': edx_base_url,
                 "mitxonline_base_url": mitxonline_base_url,
                 "mitxonline_url": mitxonline_url,
                 'roles': [],
@@ -795,7 +792,6 @@ class TestUsersPage(ViewsTests):
 
         ga_tracking_id = FuzzyText().fuzz()
         react_ga_debug = FuzzyText().fuzz()
-        edx_base_url = FuzzyText().fuzz()
         mitxonline_base_url = FuzzyText().fuzz()
         mitxonline_url = FuzzyText().fuzz()
         host = FuzzyText().fuzz()
@@ -803,7 +799,6 @@ class TestUsersPage(ViewsTests):
         with self.settings(
             GA_TRACKING_ID=ga_tracking_id,
             REACT_GA_DEBUG=react_ga_debug,
-            EDXORG_CALLBACK_URL=edx_base_url,
             MITXONLINE_CALLBACK_URL=mitxonline_base_url,
             MITXONLINE_URL=mitxonline_url,
             WEBPACK_DEV_SERVER_HOST=host,
@@ -836,7 +831,6 @@ class TestUsersPage(ViewsTests):
                         "social_auth_providers": ["edxorg", "not_edx"],
                     },
                     'host': host,
-                    'edx_base_url': edx_base_url,
                     "mitxonline_base_url": mitxonline_base_url,
                     "mitxonline_url": mitxonline_url,
                     'roles': [],
@@ -876,7 +870,6 @@ class TestUsersPage(ViewsTests):
 
         ga_tracking_id = FuzzyText().fuzz()
         react_ga_debug = FuzzyText().fuzz()
-        edx_base_url = FuzzyText().fuzz()
         mitxonline_base_url = FuzzyText().fuzz()
         mitxonline_url = FuzzyText().fuzz()
         host = FuzzyText().fuzz()
@@ -884,7 +877,6 @@ class TestUsersPage(ViewsTests):
         with self.settings(
             GA_TRACKING_ID=ga_tracking_id,
             REACT_GA_DEBUG=react_ga_debug,
-            EDXORG_CALLBACK_URL=edx_base_url,
             MITXONLINE_CALLBACK_URL=mitxonline_base_url,
             MITXONLINE_URL=mitxonline_url,
             WEBPACK_DEV_SERVER_HOST=host,
@@ -910,7 +902,6 @@ class TestUsersPage(ViewsTests):
                     'reactGaDebug': react_ga_debug,
                     'user': None,
                     'host': host,
-                    'edx_base_url': edx_base_url,
                     "mitxonline_base_url": mitxonline_base_url,
                     "mitxonline_url": mitxonline_url,
                     'roles': [],

@@ -10,7 +10,7 @@ from edx_api.client import EdxApi
 from requests.exceptions import HTTPError
 
 from backends import utils
-from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
+from backends.constants import (BACKEND_MITX_ONLINE,
                                 COURSEWARE_BACKEND_URL,
                                 SYNCED_COURSEWARE_BACKENDS)
 from backends.exceptions import InvalidCredentialStored
@@ -77,8 +77,8 @@ class CachedEdxDataApi:
     EDX_SUPPORTED_CACHES = (ENROLLMENT, CERTIFICATE, CURRENT_GRADE,)
     MITXONLINE_SUPPORTED_CACHES = (ENROLLMENT_MITXONLINE, CURRENT_GRADE_MITXONLINE,)
     ALL_CACHE_TYPES = EDX_SUPPORTED_CACHES + MITXONLINE_SUPPORTED_CACHES
+    # the caches refreshed for each synced courseware backend (edX.org data is no longer refreshed)
     CACHE_TYPES_BACKEND = {
-        BACKEND_EDX_ORG: EDX_SUPPORTED_CACHES,
         BACKEND_MITX_ONLINE: MITXONLINE_SUPPORTED_CACHES
     }
 
@@ -233,51 +233,7 @@ class CachedEdxDataApi:
             # delete anything is not in the current enrollments for given courseware backend
             models.CachedEnrollment.delete_all_but(user, list(all_enrolled_course_ids), provider)
             # update the last refresh timestamp
-            cache_type = cls.ENROLLMENT if provider == BACKEND_EDX_ORG else cls.ENROLLMENT_MITXONLINE
-            cls.update_cache_last_access(user, cache_type)
-        # submit a celery task to reindex the user
-        tasks.index_users.delay([user.id], check_if_changed=True)
-
-    @classmethod
-    def update_cached_certificates(cls, user, edx_client, provider):
-        """
-        Updates cached certificate data.
-
-        Args:
-            provider (str): name of the courseware backend
-            user (django.contrib.auth.models.User): A user
-            edx_client (EdxApi): EdX client to retrieve enrollments
-        Returns:
-            None
-        """
-        if provider == 'mitxonline':
-            return
-        # the possible certificates can be only for courses where the user is enrolled
-        course_ids = models.CachedEnrollment.active_course_ids(user, provider=provider)
-
-        # Certificates are out of date, so fetch new data from edX.
-        certificates = edx_client.certificates.get_student_certificates(
-            get_social_username(user, provider), course_ids)
-
-        # This must be done atomically
-        with transaction.atomic():
-            all_cert_course_ids = certificates.all_courses_verified_certs
-            for course_run in CourseRun.objects.filter(edx_course_key__in=all_cert_course_ids):
-                certificate = certificates.get_verified_cert(course_run.edx_course_key)
-                updated_values = {
-                    'user': user,
-                    'course_run': course_run,
-                    'data': certificate.json,
-                }
-                models.CachedCertificate.objects.update_or_create(
-                    user=user,
-                    course_run=course_run,
-                    defaults=updated_values
-                )
-            # delete anything is not in the current certificates
-            models.CachedCertificate.delete_all_but(user, all_cert_course_ids, provider)
-            # update the last refresh timestamp
-            cls.update_cache_last_access(user, cls.CERTIFICATE)
+            cls.update_cache_last_access(user, cls.ENROLLMENT_MITXONLINE)
         # submit a celery task to reindex the user
         tasks.index_users.delay([user.id], check_if_changed=True)
 
@@ -318,8 +274,7 @@ class CachedEdxDataApi:
             # delete anything is not in the current grades
             models.CachedCurrentGrade.delete_all_but(user, all_grade_course_ids, provider)
             # update the last refresh timestamp
-            cache_type = cls.CURRENT_GRADE if provider == BACKEND_EDX_ORG else cls.CURRENT_GRADE_MITXONLINE
-            cls.update_cache_last_access(user, cache_type)
+            cls.update_cache_last_access(user, cls.CURRENT_GRADE_MITXONLINE)
         # submit a celery task to reindex the user
         tasks.index_users.delay([user.id], check_if_changed=True)
 
@@ -337,13 +292,10 @@ class CachedEdxDataApi:
             None
         """
         cache_update_methods = {
-            cls.ENROLLMENT: cls.update_cached_enrollments,
-            cls.CERTIFICATE: cls.update_cached_certificates,
-            cls.CURRENT_GRADE: cls.update_cached_current_grades,
             cls.CURRENT_GRADE_MITXONLINE: cls.update_cached_current_grades,
             cls.ENROLLMENT_MITXONLINE: cls.update_cached_enrollments,
         }
-        if cache_type not in cls.ALL_CACHE_TYPES:
+        if cache_type not in cache_update_methods:
             raise ValueError(f"{cache_type} is an unsupported cache type")
         if not cls.is_cache_fresh(user, cache_type):
             update_func = cache_update_methods[cache_type]
@@ -361,7 +313,7 @@ class CachedEdxDataApi:
     @classmethod
     def update_all_cached_grade_data(cls, user, provider):
         """
-        Updates only certificates and Current grade.
+        Updates only the current grades: MITx Online certificates are not cached.
         Used before a final grade freeze.
 
         Args:
@@ -378,5 +330,4 @@ class CachedEdxDataApi:
         utils.refresh_user_token(user_social)
         # create an instance of the client to query edX
         edx_client = EdxApi(user_social.extra_data, COURSEWARE_BACKEND_URL[provider])
-        cls.update_cached_certificates(user, edx_client, provider)
         cls.update_cached_current_grades(user, edx_client, provider)

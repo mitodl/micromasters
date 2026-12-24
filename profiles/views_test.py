@@ -17,7 +17,7 @@ from rest_framework.status import (HTTP_404_NOT_FOUND,
                                    HTTP_405_METHOD_NOT_ALLOWED)
 from rest_framework.test import APIClient
 
-from backends.edxorg import EdxOrgOAuth2
+from backends.constants import BACKEND_EDX_ORG
 from courses.factories import ProgramFactory
 from dashboard.models import ProgramEnrollment
 from micromasters.factories import SocialUserFactory
@@ -289,7 +289,7 @@ class ProfilePATCHTests(ProfileImageCleanupMixin, ProfileBaseTests):
         with mute_signals(post_save):
             new_profile = ProfileFactory.create(filled_out=False)
         new_profile.user.social_auth.create(
-            provider=EdxOrgOAuth2.name,
+            provider=BACKEND_EDX_ORG,
             uid=f"{new_profile.user.username}_edx"
         )
         patch_data = ProfileSerializer(new_profile).data

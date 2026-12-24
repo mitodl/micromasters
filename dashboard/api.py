@@ -17,7 +17,8 @@ from edx_api.client import EdxApi
 
 from backends import utils
 from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
-                                COURSEWARE_BACKEND_URL, SYNCED_COURSEWARE_BACKENDS)
+                                COURSEWARE_BACKEND_URL, EDXORG_URL,
+                                SYNCED_COURSEWARE_BACKENDS)
 from backends.exceptions import InvalidCredentialStored
 from backends.utils import has_social_auth
 from courses.models import CourseRun, ElectiveCourse, Program
@@ -640,7 +641,7 @@ def get_certificate_url(mmtrack, course):
         if mmtrack.has_passing_certificate(course_key):
             download_url = mmtrack.certificates.get_verified_cert(course_key).download_url
             if download_url:
-                url = urljoin(settings.EDXORG_CALLBACK_URL, download_url)
+                url = urljoin(EDXORG_URL, download_url)
     return url
 
 
@@ -699,6 +700,9 @@ def refresh_user_data(user_id, provider):
         user_id (int): The user id
     """
     # pylint: disable=bare-except
+    if provider not in SYNCED_COURSEWARE_BACKENDS:
+        # the stored data of a backend that is no longer synced (edX.org) is final
+        return
     try:
         user = User.objects.get(pk=user_id)
     except:
@@ -756,6 +760,9 @@ def update_cache_for_backend(user, provider):
         provider (str): name of the courseware backend
         user (django.contrib.auth.models.User): A user
     """
+    if provider not in SYNCED_COURSEWARE_BACKENDS:
+        # the stored data of a backend that is no longer synced (edX.org) is final
+        return
     user_social = None
     try:
         user_social = get_social_auth(user, provider)

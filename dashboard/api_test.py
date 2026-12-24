@@ -7,7 +7,6 @@ from urllib.parse import urljoin
 
 import ddt
 import pytest
-from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.urls import reverse
 from django_redis import get_redis_connection
@@ -15,7 +14,7 @@ from edx_api.client import EdxApi
 from edx_api.enrollments import Enrollments
 
 from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
-                                COURSEWARE_BACKEND_URL, COURSEWARE_BACKENDS,
+                                COURSEWARE_BACKEND_URL, EDXORG_URL,
                                 SYNCED_COURSEWARE_BACKENDS)
 from backends.exceptions import InvalidCredentialStored
 from cms.factories import CourseCertificateSignatoriesFactory
@@ -1452,15 +1451,13 @@ class UserProgramInfoIntegrationTest(MockedESTestCase):
         self.edx_client = MagicMock()
 
     @ddt.data([[True], [False]])
-    @patch('backends.edxorg.EdxOrgOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
     @patch('dashboard.api_edx_cache.CachedEdxDataApi.update_cache_if_expired', new_callable=MagicMock)
-    def test_format(self, update_cache, mock_cache_refresh, mock_refresh_token):  # pylint: disable=unused-argument
+    def test_format(self, update_cache, mock_cache_refresh):  # pylint: disable=unused-argument
         """
         Test that get_user_program_info returns a list of Program data, without refreshing
         the edX.org data of a learner who only has an edX.org social auth
         """
         result = api.get_user_program_info(self.user)
-        assert mock_refresh_token.call_count == 0
         assert mock_cache_refresh.call_count == 0
 
         assert isinstance(result, dict)
@@ -2141,7 +2138,7 @@ class GetCertificateForCourseTests(CourseTests):
             "grade": "0.98"
         }
         self.mmtrack.certificates = CachedCertificate.deserialize_edx_data([cert_json])
-        certificate_url = urljoin(settings.EDXORG_CALLBACK_URL, "certificates/user/course_key") if has_url else ""
+        certificate_url = urljoin(EDXORG_URL, "certificates/user/course_key") if has_url else ""
         assert api.get_certificate_url(self.mmtrack, self.course) == certificate_url
 
 
@@ -2309,23 +2306,23 @@ def test_calculate_excludes_dedp_users(users_without_with_cache):
 def test_refresh_user_data(db, mocker):
     """refresh_user_data should refresh the cache on all cache types"""
     user = _make_fake_real_user()
-    user_social = user.social_auth.first()
+    user_social = user.social_auth.get(provider=BACKEND_MITX_ONLINE)
     refresh_user_token_mock = mocker.patch('dashboard.api.utils.refresh_user_token', autospec=True)
     edx_api = mocker.Mock()
     edx_api_init = mocker.patch('dashboard.api.EdxApi', autospec=True, return_value=edx_api)
     update_cache_mock = mocker.patch('dashboard.api.CachedEdxDataApi.update_cache_if_expired')
 
-    api.refresh_user_data(user.id, BACKEND_EDX_ORG)
+    api.refresh_user_data(user.id, BACKEND_MITX_ONLINE)
 
     refresh_user_token_mock.assert_called_once_with(user_social)
-    edx_api_init.assert_called_once_with(user_social.extra_data, settings.EDXORG_CALLBACK_URL)
-    for cache_type in CachedEdxDataApi.EDX_SUPPORTED_CACHES:
-        update_cache_mock.assert_any_call(user, edx_api, cache_type, BACKEND_EDX_ORG)
+    edx_api_init.assert_called_once_with(user_social.extra_data, COURSEWARE_BACKEND_URL[BACKEND_MITX_ONLINE])
+    for cache_type in CachedEdxDataApi.MITXONLINE_SUPPORTED_CACHES:
+        update_cache_mock.assert_any_call(user, edx_api, cache_type, BACKEND_MITX_ONLINE)
 
 
-@pytest.mark.parametrize("provider", COURSEWARE_BACKENDS)
+@pytest.mark.parametrize("provider", SYNCED_COURSEWARE_BACKENDS)
 def test_update_cache_for_backend(db, mocker, provider):
-    """update_cache_for_backend should refresh both courseware backends"""
+    """update_cache_for_backend should refresh a synced courseware backend"""
     user = _make_fake_real_user()
     refresh_user_token_mock = mocker.patch('dashboard.api.utils.refresh_user_token', autospec=True)
     edx_api = mocker.Mock()
@@ -2341,7 +2338,7 @@ def test_update_cache_for_backend(db, mocker, provider):
         update_cache_mock.assert_any_call(user, edx_api, cache_type, provider)
 
 
-@pytest.mark.parametrize("provider", COURSEWARE_BACKENDS)
+@pytest.mark.parametrize("provider", SYNCED_COURSEWARE_BACKENDS)
 def test_update_cache_for_backend_refresh_token_error(db, mocker, provider):
     """update_cache_for_backend should raise an InvalidCredentialStored"""
     user = _make_fake_real_user()
@@ -2360,7 +2357,7 @@ def test_update_cache_for_backend_refresh_token_error(db, mocker, provider):
     update_cache_mock.assert_not_called()
 
 
-@pytest.mark.parametrize("provider", COURSEWARE_BACKENDS)
+@pytest.mark.parametrize("provider", SYNCED_COURSEWARE_BACKENDS)
 def test_update_cache_for_backend_update_cache_error(db, mocker, provider):
     """update_cache_for_backend should raise an InvalidCredentialStored"""
     user = _make_fake_real_user()
@@ -2378,6 +2375,19 @@ def test_update_cache_for_backend_update_cache_error(db, mocker, provider):
     edx_api_init.assert_called_once_with(user_social.extra_data, COURSEWARE_BACKEND_URL[provider])
 
 
+def test_edxorg_is_not_refreshed(db, mocker):
+    """Neither refresh function contacts edX.org: its stored data is final"""
+    user = _make_fake_real_user()
+    refresh_user_token_mock = mocker.patch('dashboard.api.utils.refresh_user_token', autospec=True)
+    edx_api_init = mocker.patch('dashboard.api.EdxApi', autospec=True)
+
+    api.update_cache_for_backend(user, BACKEND_EDX_ORG)
+    api.refresh_user_data(user.id, BACKEND_EDX_ORG)
+
+    assert refresh_user_token_mock.called is False
+    assert edx_api_init.called is False
+
+
 def test_refresh_missing_user(db, mocker):
     """If the user doesn't exist we should skip the refresh"""
     refresh_user_token_mock = mocker.patch('dashboard.api.utils.refresh_user_token', autospec=True)
@@ -2385,7 +2395,7 @@ def test_refresh_missing_user(db, mocker):
     edx_api_init = mocker.patch('dashboard.api.EdxApi', autospec=True, return_value=edx_api)
     update_cache_mock = mocker.patch('dashboard.api.CachedEdxDataApi.update_cache_if_expired')
 
-    api.refresh_user_data(999, BACKEND_EDX_ORG)
+    api.refresh_user_data(999, BACKEND_MITX_ONLINE)
 
     assert refresh_user_token_mock.called is False
     assert edx_api_init.called is False
@@ -2411,7 +2421,7 @@ def test_refresh_missing_social_auth(db, mocker):
 def test_refresh_failed_oauth_update(db, mocker):
     """If the oauth user token refresh fails, we should skip the edx refresh"""
     user = _make_fake_real_user()
-    user_social = user.social_auth.first()
+    user_social = user.social_auth.get(provider=BACKEND_MITX_ONLINE)
     refresh_user_token_mock = mocker.patch(
         'dashboard.api.utils.refresh_user_token', autospec=True, side_effect=KeyError,
     )
@@ -2420,7 +2430,7 @@ def test_refresh_failed_oauth_update(db, mocker):
     update_cache_mock = mocker.patch('dashboard.api.CachedEdxDataApi.update_cache_if_expired')
     save_failure_mock = mocker.patch('dashboard.api.save_cache_update_failure')
 
-    api.refresh_user_data(user.id, BACKEND_EDX_ORG)
+    api.refresh_user_data(user.id, BACKEND_MITX_ONLINE)
 
     refresh_user_token_mock.assert_called_once_with(user_social)
     assert edx_api_init.called is False
@@ -2431,21 +2441,21 @@ def test_refresh_failed_oauth_update(db, mocker):
 def test_refresh_failed_edx_client(db, mocker):
     """If we fail to create the edx client, we should skip the edx refresh"""
     user = _make_fake_real_user()
-    user_social = user.social_auth.first()
+    user_social = user.social_auth.get(provider=BACKEND_MITX_ONLINE)
     refresh_user_token_mock = mocker.patch(
         'dashboard.api.utils.refresh_user_token', autospec=True,
     )
     edx_api_init = mocker.patch('dashboard.api.EdxApi', autospec=True, side_effect=KeyError)
     update_cache_mock = mocker.patch('dashboard.api.CachedEdxDataApi.update_cache_if_expired')
 
-    api.refresh_user_data(user.id, BACKEND_EDX_ORG)
+    api.refresh_user_data(user.id, BACKEND_MITX_ONLINE)
 
     refresh_user_token_mock.assert_called_once_with(user_social)
-    edx_api_init.assert_called_once_with(user_social.extra_data, settings.EDXORG_CALLBACK_URL)
+    edx_api_init.assert_called_once_with(user_social.extra_data, COURSEWARE_BACKEND_URL[BACKEND_MITX_ONLINE])
     assert update_cache_mock.called is False
 
 
-@pytest.mark.parametrize("provider", COURSEWARE_BACKENDS)
+@pytest.mark.parametrize("provider", SYNCED_COURSEWARE_BACKENDS)
 def test_refresh_update_cache(db, mocker, provider):
     """If user data cennot be refreshed, save this learner id"""
     user = _make_fake_real_user()
