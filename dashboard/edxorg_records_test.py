@@ -7,6 +7,7 @@ course runs can reach must work from stored enrollments, certificates and grades
 # pylint: disable=redefined-outer-name
 from datetime import timedelta
 from types import SimpleNamespace
+from urllib.parse import urlparse
 
 import pytest
 from django.urls import reverse
@@ -43,7 +44,8 @@ def no_edxorg_calls(mocker):
     send = HTTPAdapter.send
 
     def guarded_send(adapter, request, *args, **kwargs):
-        if 'edx.org' in request.url:
+        host = urlparse(request.url).hostname or ''
+        if host == 'edx.org' or host.endswith('.edx.org'):
             raise AssertionError(f'HTTP call to edX.org: {request.url}')
         return send(adapter, request, *args, **kwargs)
 
