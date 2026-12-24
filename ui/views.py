@@ -3,7 +3,7 @@ ui views
 """
 import json
 import logging
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urljoin
 
 from django.conf import settings
 from django.contrib.auth import logout
@@ -16,6 +16,7 @@ from django.views.generic import TemplateView, View
 from rolepermissions.checkers import has_role
 from rolepermissions.permissions import available_perm_status
 
+from backends.constants import BACKEND_MITX_ONLINE
 from courses.models import Program
 from micromasters.utils import webpack_dev_server_host
 from micromasters.serializers import serialize_maybe_user
@@ -230,8 +231,21 @@ def oauth_maintenance(request, *args, **kwargs):  # pylint: disable=unused-argum
 
 
 def logout_view(request):
-    """Log the user out and redirect to the site home."""
+    """
+    Log the user out and redirect to the site home.
+
+    A user who signed in through MITx Online also has sessions on the MITx Online
+    LMS, MITx Online and Keycloak. Those end at the LMS logout page, which logs out
+    of the other apps too and then redirects back here.
+    """
+    signed_in_with = request.session.get("social_auth_last_login_backend")
     logout(request)
+    if signed_in_with == BACKEND_MITX_ONLINE and settings.MITXONLINE_BASE_URL:
+        query = urlencode({
+            "redirect_url": request.build_absolute_uri("/"),
+            "client_id": settings.SOCIAL_AUTH_MITXONLINE_KEY,
+        })
+        return redirect(f"{urljoin(settings.MITXONLINE_BASE_URL, 'logout')}?{query}")
     return redirect('/')
 
 
