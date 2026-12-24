@@ -245,7 +245,7 @@ def logout_view(request):
             "redirect_url": request.build_absolute_uri("/"),
             "client_id": settings.SOCIAL_AUTH_MITXONLINE_KEY,
         })
-        return redirect(f"{urljoin(settings.MITXONLINE_BASE_URL, 'logout')}?{query}")
+        return redirect(f"{urljoin(settings.MITXONLINE_BASE_URL, '/logout')}?{query}")
     return redirect('/')
 
 

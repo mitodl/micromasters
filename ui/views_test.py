@@ -889,6 +889,14 @@ class TestLogout(ViewsTests):
         }
         assert "_auth_user_id" not in self.client.session
 
+    @ddt.data("https://courses.mitxonline.example.com", "https://courses.mitxonline.example.com/")
+    def test_lms_logout_url_with_or_without_trailing_slash(self, base_url):
+        """The LMS logout URL is at the LMS root, like the login URLs, whatever the trailing slash"""
+        self.login_with(BACKEND_MITX_ONLINE)
+        with self.settings(MITXONLINE_BASE_URL=base_url):
+            resp = self.client.get(reverse("logout"))
+        assert resp.url.startswith("https://courses.mitxonline.example.com/logout?")
+
     @ddt.data(BACKEND_EDX_ORG, None)
     def test_other_users_go_home(self, backend):
         """Users who did not sign in through MITx Online are sent to the home page"""
