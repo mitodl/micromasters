@@ -6,9 +6,8 @@ from urllib.parse import urljoin
 
 from ddt import data, ddt, unpack
 from django.core.exceptions import ImproperlyConfigured
-from django.test import override_settings
 
-from backends.constants import BACKEND_EDX_ORG, BACKEND_MITX_ONLINE
+from backends.constants import BACKEND_EDX_ORG, BACKEND_MITX_ONLINE, EDXORG_URL
 from courses.factories import CourseFactory, CourseRunFactory, ProgramFactory
 from courses.models import CourseRun
 from exams.factories import ExamRunFactory
@@ -16,8 +15,6 @@ from grades.constants import FinalGradeStatus
 from grades.models import CourseRunGradingStatus
 from micromasters.utils import now_in_utc
 from search.base import MockedESTestCase
-
-BASE_URL = "http://base.url/"
 
 
 @ddt
@@ -370,7 +367,6 @@ class CourseTests(CourseModelTests):  # pylint: disable=too-many-public-methods
         )
         assert course_run.course.url == "http://enrollment.url/"
 
-    @override_settings(EDXORG_CALLBACK_URL=BASE_URL)
     def test_url_with_course_key(self):
         """Test course url with a course key and no enrollment_url"""
         course_run = CourseRunFactory.create(
@@ -383,7 +379,7 @@ class CourseTests(CourseModelTests):  # pylint: disable=too-many-public-methods
             edx_course_key="course_key"
         )
         expected = urljoin(
-            BASE_URL,
+            EDXORG_URL,
             f'courses/{course_run.edx_course_key}/about'
         )
         assert course_run.course.url == expected

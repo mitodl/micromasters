@@ -10,7 +10,7 @@ from django.db import models
 from django.utils.functional import cached_property
 
 from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
-                                COURSEWARE_BACKENDS,
+                                COURSEWARE_BACKENDS, EDXORG_URL,
                                 SYNCED_COURSEWARE_BACKENDS)
 from grades.constants import FinalGradeStatus
 from micromasters.models import TimestampedModel
@@ -127,7 +127,7 @@ class Course(models.Model):
         if not course_run.edx_course_key:
             return ""
         return urllib.parse.urljoin(
-            settings.EDXORG_CALLBACK_URL,
+            EDXORG_URL,
             f'courses/{course_run.edx_course_key}/about'
         )
 

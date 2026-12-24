@@ -90,9 +90,11 @@ export const ALL_COURSE_STATUSES = [
 export const TOAST_SUCCESS = "done"
 export const TOAST_FAILURE = "error"
 
-export const EDX_LINK_BASE = urljoin(SETTINGS.edx_base_url, "courses/")
+// edX.org pages for edX.org-era course runs
+export const EDXORG_URL = "https://courses.edx.org/"
+export const EDX_LINK_BASE = urljoin(EDXORG_URL, "courses/")
 export const EDX_BASE_DASHBOARD_LINK = urljoin(
-  SETTINGS.edx_base_url,
+  EDXORG_URL,
   "dashboard/programs/"
 )
 export const MITXONLINE_LINK_BASE = urljoin(

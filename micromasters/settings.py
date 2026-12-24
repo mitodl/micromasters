@@ -183,14 +183,10 @@ AUTHENTICATION_BACKENDS = (
 SESSION_ENGINE = get_string('SESSION_ENGINE', 'django.contrib.sessions.backends.signed_cookies')
 SESSION_COOKIE_NAME = get_string('SESSION_COOKIE_NAME', 'sessionid')
 
-EDXORG_BASE_URL = get_string('EDXORG_BASE_URL', 'https://courses.edx.org/')
-EDXORG_CALLBACK_URL = get_string('EDXORG_CALLBACK_URL', 'https://courses.edx.org/')
 MITXONLINE_BASE_URL = get_string('MITXONLINE_BASE_URL', '')
 MITXONLINE_CALLBACK_URL = get_string('MITXONLINE_CALLBACK_URL', '')
 MITXONLINE_URL = get_string('MITXONLINE_URL', '')
 MITXONLINE_STAFF_ACCESS_TOKEN = get_string('MITXONLINE_STAFF_ACCESS_TOKEN', None)
-SOCIAL_AUTH_EDXORG_KEY = get_string('EDXORG_CLIENT_ID', '')
-SOCIAL_AUTH_EDXORG_SECRET = get_string('EDXORG_CLIENT_SECRET', '')
 SOCIAL_AUTH_MITXONLINE_KEY = get_string('MITXONLINE_CLIENT_ID', '')
 SOCIAL_AUTH_MITXONLINE_SECRET = get_string('MITXONLINE_CLIENT_SECRET', '')
 SOCIAL_AUTH_PIPELINE = (
@@ -211,11 +207,6 @@ SOCIAL_AUTH_PIPELINE = (
     'backends.pipeline_api.update_profile_from_edx',
     'backends.pipeline_api.flush_redis_cache',
 )
-SOCIAL_AUTH_EDXORG_AUTH_EXTRA_ARGUMENTS = {
-    'access_type': 'offline',
-    'approval_prompt': 'auto'
-}
-SOCIAL_AUTH_EDXORG_EXTRA_DATA = ['updated_at']
 
 LOGIN_REDIRECT_URL = '/dashboard'
 LOGOUT_REDIRECT_URL = '/'

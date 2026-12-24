@@ -11,7 +11,7 @@ from rest_framework.fields import (CharField, ReadOnlyField,
                                    SerializerMethodField)
 from rest_framework.serializers import ListSerializer
 
-from backends.edxorg import EdxOrgOAuth2
+from backends.constants import BACKEND_EDX_ORG
 from micromasters.factories import UserFactory
 from profiles.factories import (EducationFactory, EmploymentFactory,
                                 ProfileFactory)
@@ -35,7 +35,7 @@ class ProfileTests(MockedESTestCase):
         with mute_signals(post_save):
             profile = ProfileFactory.create(**kwargs)
             profile.user.social_auth.create(
-                provider=EdxOrgOAuth2.name,
+                provider=BACKEND_EDX_ORG,
                 uid=f"{profile.user.username}_edx"
             )
             return profile
@@ -316,7 +316,7 @@ class ProfileFilledOutTests(ProfileImageCleanupMixin, MockedESTestCase):
         EmploymentFactory.create(profile=cls.profile)
         EducationFactory.create(profile=cls.profile)
         cls.profile.user.social_auth.create(
-            provider=EdxOrgOAuth2.name,
+            provider=BACKEND_EDX_ORG,
             uid=f"{cls.profile.user.username}_edx"
         )
 

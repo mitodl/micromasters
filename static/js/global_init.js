@@ -15,7 +15,6 @@ const _createSettings = () => ({
     last_name:      "Doe",
     preferred_name: "JD"
   },
-  edx_base_url:        "/edx/",
   mitxonline_base_url: "/mitxonline/",
   mitxonline_url:      "/mitxonline/",
   search_url:          "/",

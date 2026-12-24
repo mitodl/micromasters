@@ -7,7 +7,7 @@ from unittest.mock import Mock
 from django.core.exceptions import MultipleObjectsReturned
 from testfixtures import LogCapture
 
-from backends.edxorg import EdxOrgOAuth2
+from backends.constants import BACKEND_EDX_ORG
 from micromasters.factories import UserSocialAuthFactory
 from profiles.api import get_social_auth, get_social_username
 from profiles.factories import SocialProfileFactory
@@ -37,20 +37,20 @@ class SocialTests(MockedESTestCase):
         get_social_username should return None for anonymous users
         """
         user = Mock(is_anonymous=True)
-        assert get_social_username(user) is None
+        assert get_social_username(user, BACKEND_EDX_ORG) is None
 
     def test_zero_social(self):
         """
         get_social_username should return None if there is no edX account associated yet
         """
         self.user.social_auth.all().delete()
-        assert get_social_username(self.user) is None
+        assert get_social_username(self.user, BACKEND_EDX_ORG) is None
 
     def test_one_social(self):
         """
         get_social_username should return the social username, not the Django username
         """
-        assert get_social_username(self.user) == self.user.social_auth.first().uid
+        assert get_social_username(self.user, BACKEND_EDX_ORG) == self.user.social_auth.first().uid
 
     def test_two_social(self):
         """
@@ -59,7 +59,7 @@ class SocialTests(MockedESTestCase):
         UserSocialAuthFactory.create(user=self.user, uid='other name')
 
         with LogCapture() as log_capture:
-            assert get_social_username(self.user) is None
+            assert get_social_username(self.user, BACKEND_EDX_ORG) is None
             log_capture.check(
                 (
                     'profiles.api',
@@ -74,7 +74,7 @@ class SocialTests(MockedESTestCase):
         Tests that get_social_auth returns a user's edX social auth object, and if multiple edX social auth objects
         exists, it raises an exception
         """
-        assert get_social_auth(self.user) == self.user.social_auth.get(provider=EdxOrgOAuth2.name)
+        assert get_social_auth(self.user, BACKEND_EDX_ORG) == self.user.social_auth.get(provider=BACKEND_EDX_ORG)
         UserSocialAuthFactory.create(user=self.user, uid='other name')
         with self.assertRaises(MultipleObjectsReturned):
-            get_social_auth(self.user)
+            get_social_auth(self.user, BACKEND_EDX_ORG)

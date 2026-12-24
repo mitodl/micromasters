@@ -7,7 +7,7 @@ import ddt
 import pytest
 from social_core.exceptions import AuthFailed
 
-from backends import edxorg, pipeline_api
+from backends import mitxonline, pipeline_api
 from courses.factories import ProgramFactory
 from micromasters.factories import SocialUserFactory
 from profiles.api import get_social_username
@@ -75,7 +75,7 @@ class EdxPipelineApiTest(MockedESTestCase):
             uid=f"{self.user.username}_not_edx",
         )
         self.user.social_auth.create(
-            provider=edxorg.EdxOrgOAuth2.name,
+            provider=mitxonline.MitxOnlineOAuth2.name,
             uid=f"{self.user.username}_edx",
         )
         self.user_profile = Profile.objects.get(user=self.user)
@@ -101,7 +101,7 @@ class EdxPipelineApiTest(MockedESTestCase):
                 'image_url_small': 'https://edx.org/small.jpg'
             },
             'requires_parental_consent': False,
-            'username': get_social_username(self.user),
+            'username': get_social_username(self.user, mitxonline.MitxOnlineOAuth2.name),
             'year_of_birth': 1986,
             "work_history": [
                 {
@@ -120,7 +120,7 @@ class EdxPipelineApiTest(MockedESTestCase):
 
     def test_update_profile_wrong_backend(self):
         """
-        The only backend allowed for update_profile is edxorg
+        The only backends allowed for update_profile are the edX-based ones
         """
         self.check_empty_profile(self.user_profile)
 
@@ -137,7 +137,7 @@ class EdxPipelineApiTest(MockedESTestCase):
         """
         self.check_empty_profile(self.user_profile)
         pipeline_api.update_profile_from_edx(
-            edxorg.EdxOrgOAuth2(strategy=mock.Mock()),
+            mitxonline.MitxOnlineOAuth2(strategy=mock.Mock()),
             self.user, {'access_token': 'foo'}, False, **{'edx_profile': self.mocked_edx_profile}
         )
 
@@ -155,7 +155,7 @@ class EdxPipelineApiTest(MockedESTestCase):
 
         # just checking that nothing raises an exception
         pipeline_api.update_profile_from_edx(
-            edxorg.EdxOrgOAuth2(strategy=mock.Mock()),
+            mitxonline.MitxOnlineOAuth2(strategy=mock.Mock()),
             self.user, {'access_token': 'foo_token'}, True, **{'edx_profile': self.mocked_edx_profile}
         )
 
@@ -169,7 +169,7 @@ class EdxPipelineApiTest(MockedESTestCase):
         """
         mocked_content = self.mocked_edx_profile
         pipeline_api.update_profile_from_edx(
-            edxorg.EdxOrgOAuth2(strategy=mock.Mock()),
+            mitxonline.MitxOnlineOAuth2(strategy=mock.Mock()),
             self.user, {'access_token': 'foo_token'}, True, **{'edx_profile': mocked_content}
         )
 
@@ -206,7 +206,7 @@ class EdxPipelineApiTest(MockedESTestCase):
             'email': 'foo@example.com'
         }
         pipeline_api.update_profile_from_edx(
-            edxorg.EdxOrgOAuth2(strategy=mock.Mock()),
+            mitxonline.MitxOnlineOAuth2(strategy=mock.Mock()),
             self.user, {'access_token': 'foo_token'}, is_new, **{'edx_profile': mocked_content}
         )
 
@@ -221,7 +221,7 @@ class EdxPipelineApiTest(MockedESTestCase):
             mocked_content = dict(self.mocked_edx_profile)
             mocked_content['language_proficiencies'] = proficiencies
             pipeline_api.update_profile_from_edx(
-                edxorg.EdxOrgOAuth2(strategy=mock.Mock()),
+                mitxonline.MitxOnlineOAuth2(strategy=mock.Mock()),
                 self.user, {'access_token': 'foo_token'}, True, **{'edx_profile': mocked_content}
             )
 
@@ -230,27 +230,27 @@ class EdxPipelineApiTest(MockedESTestCase):
             assert self.user_profile.edx_language_proficiencies == proficiencies
 
     @ddt.data(True, False)
-    @mock.patch('backends.edxorg.EdxOrgOAuth2.get_json')
+    @mock.patch('backends.mitxonline.MitxOnlineOAuth2.get_json')
     def test_check_edx_verified_email(self, is_active, mocked_get_json):
         """
         User should be directed to error page if user is unverified on edX
         """
         mock_strategy = mock.Mock()
-        backend = edxorg.EdxOrgOAuth2(strategy=mock_strategy)
+        backend = mitxonline.MitxOnlineOAuth2(strategy=mock_strategy)
         mocked_content = dict(self.mocked_edx_profile)
         mocked_content['is_active'] = is_active
         mocked_get_json.return_value = mocked_content
         result = pipeline_api.check_edx_verified_email(
             backend,
             {'access_token': 'foo_token'},
-            {'username': get_social_username(self.user)}
+            {'username': get_social_username(self.user, mitxonline.MitxOnlineOAuth2.name)}
         )
 
         mocked_get_json.assert_called_once()
         url_called, = mocked_get_json.call_args[0]
         headers_called = mocked_get_json.call_args[1].get('headers')
         assert url_called.endswith(
-            f'/api/user/v1/accounts/{get_social_username(self.user)}'
+            f'/api/user/v1/accounts/{get_social_username(self.user, mitxonline.MitxOnlineOAuth2.name)}'
         )
         assert headers_called == {'Authorization': 'Bearer foo_token'}
         if is_active:
@@ -266,7 +266,7 @@ class EdxPipelineApiTest(MockedESTestCase):
         mock_strategy = mock.Mock()
         mock_strategy.session.load.return_value = {}
         mock_strategy.session.get.return_value = {}
-        backend = edxorg.EdxOrgOAuth2(strategy=mock_strategy)
+        backend = mitxonline.MitxOnlineOAuth2(strategy=mock_strategy)
         pipeline_api.update_profile_from_edx(backend, student, {}, False, **{'edx_profile': self.mocked_edx_profile})
         mock_strategy.session_set.assert_called_with('next', '/dashboard')
 
@@ -280,7 +280,7 @@ class EdxPipelineApiTest(MockedESTestCase):
             mock_strategy = mock.Mock()
             mock_strategy.session.load.return_value = {}
             mock_strategy.session.get.return_value = {}
-            backend = edxorg.EdxOrgOAuth2(strategy=mock_strategy)
+            backend = mitxonline.MitxOnlineOAuth2(strategy=mock_strategy)
             pipeline_api.update_profile_from_edx(backend, user, {}, False, **{'edx_profile': self.mocked_edx_profile})
             mock_strategy.session_set.assert_called_with('next', '/learners')
 
@@ -293,7 +293,7 @@ class EdxPipelineApiTest(MockedESTestCase):
         mock_strategy = mock.Mock()
         mock_strategy.session.load.return_value = {"next": next_url}
         mock_strategy.session.get.return_value = {}
-        backend = edxorg.EdxOrgOAuth2(strategy=mock_strategy)
+        backend = mitxonline.MitxOnlineOAuth2(strategy=mock_strategy)
         pipeline_api.update_profile_from_edx(backend, student, {}, False, **{'edx_profile': self.mocked_edx_profile})
         mock_strategy.session_set.assert_called_with('next', next_url)
 
@@ -306,7 +306,7 @@ class EdxPipelineApiTest(MockedESTestCase):
         mock_strategy = mock.Mock()
         mock_strategy.session.load.return_value = {}
         mock_strategy.session.get.return_value = next_url
-        backend = edxorg.EdxOrgOAuth2(strategy=mock_strategy)
+        backend = mitxonline.MitxOnlineOAuth2(strategy=mock_strategy)
         pipeline_api.update_profile_from_edx(backend, student, {}, False, **{'edx_profile': self.mocked_edx_profile})
         mock_strategy.session_set.assert_called_with('next', next_url)
 
@@ -319,11 +319,11 @@ def test_limit_one_auth_per_backend_no_user():
 @pytest.mark.django_db
 def test_limit_one_auth_per_backend_conflicting_auth():
     """limit_one_auth_per_backend should error if the user already has an auth for that backend"""
-    user = SocialUserFactory.create()
+    user = SocialUserFactory.create(social_auth__provider=mitxonline.MitxOnlineOAuth2.name)
     mock_strategy = mock.Mock()
     mock_get_social_auth_for_user = mock_strategy.storage.user.get_social_auth_for_user
     mock_get_social_auth_for_user.side_effect = lambda user, provider: user.social_auth.filter(provider=provider)
-    backend = edxorg.EdxOrgOAuth2(strategy=mock_strategy)
+    backend = mitxonline.MitxOnlineOAuth2(strategy=mock_strategy)
     assert user.social_auth.filter(provider=backend.name).count() == 1
 
     with pytest.raises(AuthFailed):
@@ -334,11 +334,11 @@ def test_limit_one_auth_per_backend_conflicting_auth():
 @pytest.mark.django_db
 def test_limit_one_auth_per_backend_same_auth():
     """limit_one_auth_per_backend shouldn't error if the user is authenticating with the same auth"""
-    user = SocialUserFactory.create()
+    user = SocialUserFactory.create(social_auth__provider=mitxonline.MitxOnlineOAuth2.name)
     mock_strategy = mock.Mock()
     mock_get_social_auth_for_user = mock_strategy.storage.user.get_social_auth_for_user
     mock_get_social_auth_for_user.side_effect = lambda user, provider: user.social_auth.filter(provider=provider)
-    backend = edxorg.EdxOrgOAuth2(strategy=mock_strategy)
+    backend = mitxonline.MitxOnlineOAuth2(strategy=mock_strategy)
     auths = user.social_auth.filter(provider=backend.name)
     assert auths.count() == 1
 
