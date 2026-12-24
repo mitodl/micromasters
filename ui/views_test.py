@@ -6,13 +6,16 @@ from unittest.mock import patch, Mock
 
 import ddt
 from django.db.models.signals import post_save
-from django.test import override_settings
+from django.test import RequestFactory, override_settings
 from django.urls import reverse
 from factory import Iterator
 from factory.django import mute_signals
 from factory.fuzzy import FuzzyText
 from rest_framework import status
 from rolepermissions.permissions import available_perm_status
+from social_core.exceptions import AuthFailed
+from social_django.middleware import SocialAuthExceptionMiddleware
+from social_django.utils import load_strategy
 from wagtail.images.models import Image
 from wagtail.images.tests.utils import get_test_image_file
 
@@ -108,6 +111,58 @@ class TestHomePage(ViewsTests):
         self.create_and_login_user()
         response = self.client.get('/')
         self.assertContains(response, 'Sign Out')
+
+    def test_login_button_links_to_signin_page(self):
+        """Verify that the login buttons link to the MicroMasters sign in page by default"""
+        response = self.client.get('/')
+        assert response.context["SIGN_IN_URL"] == reverse('signin')
+        self.assertContains(response, f'class="mdl-button button-login" href="{reverse("signin")}"')
+
+    def test_login_button_links_to_mitxonline_login(self):
+        """Verify that the login buttons start the MITx Online login when the MITXONLINE_DIRECT_LOGIN flag is set"""
+        with self.settings(FEATURES={"MITXONLINE_DIRECT_LOGIN": True}):
+            response = self.client.get('/')
+        mitxonline_login_url = reverse('social:begin', args=['mitxonline'])
+        assert response.context["SIGN_IN_URL"] == mitxonline_login_url
+        self.assertContains(response, f'class="mdl-button button-login" href="{mitxonline_login_url}"')
+        self.assertContains(response, f'class="mdl-button button-signup" href="{mitxonline_login_url}"')
+        self.assertNotContains(response, f'href="{reverse("signin")}')
+
+    @ddt.data(
+        ({}, '/signin/'),
+        ({"MITXONLINE_DIRECT_LOGIN": True}, '/login/mitxonline/'),
+    )
+    @ddt.unpack
+    def test_coupon_toast_links(self, features, expected_url):
+        """
+        Verify that the coupon toast links follow the MITXONLINE_DIRECT_LOGIN flag and carry the coupon
+        destination, so the learner comes back to the dashboard with the coupon after signing in
+        """
+        with self.settings(FEATURES=features):
+            response = self.client.get('/?next=/dashboard%3Fcoupon%3DABC')
+        href = f'{expected_url}?next=%2Fdashboard%3Fcoupon%3DABC'
+        self.assertContains(response, f'<a class="mm-minor-action" href="{href}">Sign In</a>')
+        self.assertContains(response, f'<a class="mm-minor-action" href="{href}">Create Account</a>')
+
+    def test_coupon_toast_links_encode_coupon_code(self):
+        """
+        Verify that a coupon code with reserved query characters survives the round trip through the login
+        """
+        with self.settings(FEATURES={"MITXONLINE_DIRECT_LOGIN": True}):
+            response = self.client.get('/?next=/dashboard%3Fcoupon%3DSAVE%252B10')
+        href = '/login/mitxonline/?next=%2Fdashboard%3Fcoupon%3DSAVE%252B10'
+        self.assertContains(response, f'<a class="mm-minor-action" href="{href}">Sign In</a>')
+        self.assertContains(response, f'<a class="mm-minor-action" href="{href}">Create Account</a>')
+
+    def test_signin_page_available_with_mitxonline_direct_login_flag(self):
+        """
+        Verify that the sign in page still works when the MITXONLINE_DIRECT_LOGIN flag is set, so existing
+        learners can still log in to their dashboard (e.g. to view program letters)
+        """
+        with self.settings(FEATURES={"MITXONLINE_DIRECT_LOGIN": True}):
+            response = self.client.get(reverse('signin'))
+        assert response.status_code == status.HTTP_200_OK
+        self.assertContains(response, reverse('social:begin', args=['edxorg']))
 
     def test_index_context_anonymous(self):
         """
@@ -288,8 +343,9 @@ class DashboardTests(ViewsTests):
                     'PROGRAM_LEARNERS': False,
                     'PROGRAM_RECORD_LINK': False,
                     'ENABLE_PROGRAM_LETTER': False,
-
+                    'MITXONLINE_DIRECT_LOGIN': False,
                 },
+                'sign_in_url': reverse('signin'),
             }
             assert resp.context['is_public'] is False
             assert resp.context['has_zendesk_widget'] is True
@@ -325,6 +381,42 @@ class DashboardTests(ViewsTests):
             response,
             f"/signin/?next={DASHBOARD_URL}"
         )
+
+    def test_unauthenticated_user_redirect_mitxonline_direct_login(self):
+        """
+        Verify that an unauthenticated user visiting '/dashboard' goes straight to the MITx Online login
+        (LOGIN_URL is set this way in settings when FEATURE_MITXONLINE_DIRECT_LOGIN is on)
+        """
+        with self.settings(LOGIN_URL="/login/mitxonline/"):
+            response = self.client.get(DASHBOARD_URL)
+        self.assertRedirects(
+            response,
+            f"/login/mitxonline/?next={DASHBOARD_URL}",
+            fetch_redirect_response=False,
+        )
+
+    def test_login_error_redirect_mitxonline_direct_login(self):
+        """
+        Verify that a failed login still goes to the sign in page, not back to the MITx Online login,
+        when LOGIN_URL points at the MITx Online login
+        """
+        request = RequestFactory().get(reverse('social:complete', args=['mitxonline']))
+        request.session = {}
+        with self.settings(LOGIN_URL="/login/mitxonline/"):
+            request.social_strategy = load_strategy(request)
+            redirect_uri = SocialAuthExceptionMiddleware(lambda req: None).get_redirect_uri(
+                request, AuthFailed('mitxonline', 'failed')
+            )
+        assert redirect_uri == reverse('signin')
+
+    def test_js_settings_mitxonline_direct_login(self):
+        """Verify that the React pages get the sign in URL and the MITXONLINE_DIRECT_LOGIN flag"""
+        self.create_and_login_user()
+        with self.settings(FEATURES={"MITXONLINE_DIRECT_LOGIN": True}):
+            response = self.client.get(DASHBOARD_URL)
+        js_settings = json.loads(response.context['js_settings_json'])
+        assert js_settings['sign_in_url'] == reverse('social:begin', args=['mitxonline'])
+        assert js_settings['FEATURES']['MITXONLINE_DIRECT_LOGIN'] is True
 
     def test_authenticated_user_doesnt_redirect(self):
         """Verify that we let an authenticated user through to '/dashboard'"""
@@ -598,6 +690,18 @@ class TestProgramPage(ViewsTests):
         response = self.client.get(self.program_page.url)
         self.assertContains(response, "Create Account")
 
+    def test_create_account_links_to_signin_page(self):
+        """Verify that the hero buttons link to the MicroMasters sign in page with the program by default"""
+        response = self.client.get(self.program_page.url)
+        self.assertContains(response, f'href="{reverse("signin")}?program={self.program_page.program.id}"', count=2)
+
+    def test_create_account_links_to_mitxonline_login(self):
+        """Verify that the header and hero buttons start the MITx Online login when the MITXONLINE_DIRECT_LOGIN flag is set"""
+        with self.settings(FEATURES={"MITXONLINE_DIRECT_LOGIN": True}):
+            response = self.client.get(self.program_page.url)
+        self.assertContains(response, f'href="{reverse("social:begin", args=["mitxonline"])}"', count=4)
+        self.assertNotContains(response, f'href="{reverse("signin")}')
+
     def test_program_thumbnail_default(self):
         """Verify that a default thumbnail shows up for a live program"""
         self.create_and_login_user()
@@ -744,7 +848,9 @@ class TestUsersPage(ViewsTests):
                         'PROGRAM_LEARNERS': False,
                         'PROGRAM_RECORD_LINK': False,
                         'ENABLE_PROGRAM_LETTER': False,
+                        'MITXONLINE_DIRECT_LOGIN': False,
                     },
+                    'sign_in_url': reverse('signin'),
                 }
                 assert has_permission.called
 
@@ -816,7 +922,9 @@ class TestUsersPage(ViewsTests):
                         'PROGRAM_LEARNERS': False,
                         'PROGRAM_RECORD_LINK': False,
                         'ENABLE_PROGRAM_LETTER': False,
+                        'MITXONLINE_DIRECT_LOGIN': False,
                     },
+                    'sign_in_url': reverse('signin'),
                 }
                 assert has_permission.called
 

@@ -8,6 +8,7 @@ from unittest import mock
 
 from django.conf import settings
 from django.test import TestCase
+from django.urls import reverse
 
 REQUIRED_SETTINGS = {
     "MAILGUN_URL": "mailgun.fake.url",
@@ -47,3 +48,13 @@ class TestSettings(TestCase):
         """DISABLE_SERVER_SIDE_CURSORS should be false if MITXPRO_DB_DISABLE_SS_CURSORS is false"""
         settings_vars = self.patch_settings({**REQUIRED_SETTINGS, "MICROMASTERS_DB_DISABLE_SS_CURSORS": "false"})
         assert settings_vars["DEFAULT_DATABASE_CONFIG"]["DISABLE_SERVER_SIDE_CURSORS"] is False
+
+    def test_login_url_default(self):
+        """LOGIN_URL should be the sign in page by default"""
+        settings_vars = self.patch_settings(REQUIRED_SETTINGS)
+        assert settings_vars["LOGIN_URL"] == "signin"
+
+    def test_login_url_mitxonline_direct_login(self):
+        """LOGIN_URL should be the MITx Online login if FEATURE_MITXONLINE_DIRECT_LOGIN is set"""
+        settings_vars = self.patch_settings({**REQUIRED_SETTINGS, "FEATURE_MITXONLINE_DIRECT_LOGIN": "True"})
+        assert settings_vars["LOGIN_URL"] == reverse("social:begin", args=["mitxonline"])
