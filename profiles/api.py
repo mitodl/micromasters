@@ -5,12 +5,10 @@ import logging
 
 from django.core.exceptions import ObjectDoesNotExist
 
-from backends.constants import BACKEND_EDX_ORG
-
 log = logging.getLogger(__name__)
 
 
-def get_social_auth(user, provider=BACKEND_EDX_ORG):
+def get_social_auth(user, provider):
     """
     Returns social auth object for user
 
@@ -21,7 +19,7 @@ def get_social_auth(user, provider=BACKEND_EDX_ORG):
     return user.social_auth.get(provider=provider)
 
 
-def get_social_username(user, provider=BACKEND_EDX_ORG):
+def get_social_username(user, provider):
     """
     Get social auth edX username for a user, or else return None.
 

@@ -161,11 +161,10 @@ class DashboardTokensTest(MockedESTestCase, APITestCase):
             return self.client.get(self.url)
 
     @patch('backends.mitxonline.MitxOnlineOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
-    @patch('backends.edxorg.EdxOrgOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
-    def test_refresh_token(self, mock_refresh_edxorg, mock_refresh):
+    def test_refresh_token(self, mock_refresh):
         """
         Test to verify that the MITx Online access token is refreshed if it has expired,
-        and the edX.org one is not refreshed at all
+        for a learner who also has an edX.org login
         """
         extra_data = {
             "updated_at": (self.now - timedelta(weeks=1)).timestamp(),
@@ -177,7 +176,6 @@ class DashboardTokensTest(MockedESTestCase, APITestCase):
         })
         res = self.get_with_mocked_enrollments()
         assert mock_refresh.called
-        assert not mock_refresh_edxorg.called
         assert res.status_code == status.HTTP_200_OK
 
     @patch('backends.mitxonline.MitxOnlineOAuth2.refresh_token', return_value=social_extra_data, autospec=True)

@@ -8,7 +8,7 @@ from factory.django import DjangoModelFactory
 from factory.fuzzy import FuzzyText
 from social_django.models import UserSocialAuth
 
-from backends.edxorg import EdxOrgOAuth2
+from backends.constants import BACKEND_EDX_ORG
 from micromasters.utils import pop_matching_keys_from_dict
 
 
@@ -49,7 +49,7 @@ class UserFactory(DjangoModelFactory):
 class UserSocialAuthFactory(DjangoModelFactory):
     """Factory for UserSocialAuth"""
     user = SubFactory(UserFactory)
-    provider = EdxOrgOAuth2.name
+    provider = BACKEND_EDX_ORG
     extra_data = {"access_token": "fooooootoken"}
     uid = LazyAttribute(lambda social_auth: f'{social_auth.user.username}_edx')
 

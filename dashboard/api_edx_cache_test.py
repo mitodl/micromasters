@@ -12,10 +12,10 @@ from edx_api.grades.models import CurrentGrade, CurrentGradesByUser
 from requests.exceptions import HTTPError
 
 from backends.constants import BACKEND_EDX_ORG, BACKEND_MITX_ONLINE
-from backends.edxorg import EdxOrgOAuth2
 from backends.exceptions import InvalidCredentialStored
 from courses.factories import (CourseFactory, CourseRunFactory,
                                FullProgramFactory)
+from courses.models import CourseRun
 from dashboard import models
 from dashboard.api_edx_cache import (CachedEdxDataApi, CachedEdxUserData,
                                      UserCachedRunData)
@@ -107,7 +107,7 @@ class CachedEdxDataApiTests(MockedESTestCase):
         """
         cls.user = UserFactory.create()
         cls.user.social_auth.create(
-            provider=EdxOrgOAuth2.name,
+            provider=BACKEND_EDX_ORG,
             uid=f"{cls.user.username}_edx",
             extra_data={"access_token": "fooooootoken"}
         )
@@ -324,131 +324,106 @@ class CachedEdxDataApiTests(MockedESTestCase):
         assert cached_enr.data == enr_json
         mocked_index.delay.assert_any_call([self.user.id], check_if_changed=True)
 
+    def use_mitxonline_runs(self):
+        """Move the test course runs to MITx Online, the only backend that is still refreshed"""
+        self.create_mitxonline_data()
+        CourseRun.objects.filter(id__in=[run.id for run in self.all_runs]).update(
+            courseware_backend=BACKEND_MITX_ONLINE
+        )
+
     @patch('search.tasks.index_users', autospec=True)
     def test_update_cached_enrollments(self, mocked_index):
         """Test for update_cached_enrollments."""
+        self.use_mitxonline_runs()
         self.assert_cache_in_db()
         assert UserCacheRefreshTime.objects.filter(user=self.user).exists() is False
-        CachedEdxDataApi.update_cached_enrollments(self.user, self.edx_client, BACKEND_EDX_ORG)
+        CachedEdxDataApi.update_cached_enrollments(self.user, self.edx_client, BACKEND_MITX_ONLINE)
         self.assert_cache_in_db(enrollment_keys=self.enrollment_ids)
         cache_time = UserCacheRefreshTime.objects.get(user=self.user)
         now = now_in_utc()
-        assert cache_time.enrollment <= now
+        assert cache_time.enrollment_mitxonline <= now
+        assert cache_time.enrollment is None
         assert mocked_index.delay.called is True
         mocked_index.reset_mock()
 
         # add another cached element for another course that will be removed by the refresh
-        cached_enr = CachedEnrollmentFactory.create(user=self.user)
+        cached_enr = CachedEnrollmentFactory.create(
+            user=self.user, course_run__courseware_backend=BACKEND_MITX_ONLINE
+        )
         self.assert_cache_in_db(enrollment_keys=list(self.enrollment_ids) + [cached_enr.course_run.edx_course_key])
-        CachedEdxDataApi.update_cached_enrollments(self.user, self.edx_client, BACKEND_EDX_ORG)
+        CachedEdxDataApi.update_cached_enrollments(self.user, self.edx_client, BACKEND_MITX_ONLINE)
         self.assert_cache_in_db(enrollment_keys=self.enrollment_ids)
         cache_time.refresh_from_db()
-        assert cache_time.enrollment >= now
-        mocked_index.delay.assert_called_once_with([self.user.id], check_if_changed=True)
-
-    @patch('search.tasks.index_users', autospec=True)
-    def test_update_cached_certificates(self, mocked_index):
-        """Test for update_cached_certificates."""
-        assert self.verified_certificates_ids.issubset(self.certificates_ids)
-        self.assert_cache_in_db()
-        assert UserCacheRefreshTime.objects.filter(user=self.user).exists() is False
-        CachedEdxDataApi.update_cached_certificates(self.user, self.edx_client, BACKEND_EDX_ORG)
-        self.assert_cache_in_db(certificate_keys=self.verified_certificates_ids)
-        cache_time = UserCacheRefreshTime.objects.get(user=self.user)
-        now = now_in_utc()
-        assert cache_time.certificate <= now
-        assert mocked_index.delay.called is True
-        mocked_index.reset_mock()
-
-        # add another cached element for another course that will be removed by the refresh
-        cached_cert = CachedCertificateFactory.create(user=self.user)
-        self.assert_cache_in_db(
-            certificate_keys=list(self.verified_certificates_ids) + [cached_cert.course_run.edx_course_key])
-        CachedEdxDataApi.update_cached_certificates(self.user, self.edx_client, BACKEND_EDX_ORG)
-        self.assert_cache_in_db(certificate_keys=self.verified_certificates_ids)
-        cache_time.refresh_from_db()
-        assert cache_time.certificate >= now
+        assert cache_time.enrollment_mitxonline >= now
         mocked_index.delay.assert_called_once_with([self.user.id], check_if_changed=True)
 
     @patch('search.tasks.index_users', autospec=True)
     def test_update_cached_current_grades(self, mocked_index):
         """Test for update_cached_current_grades."""
+        self.use_mitxonline_runs()
         self.assert_cache_in_db()
         assert UserCacheRefreshTime.objects.filter(user=self.user).exists() is False
-        CachedEdxDataApi.update_cached_current_grades(self.user, self.edx_client, BACKEND_EDX_ORG)
+        CachedEdxDataApi.update_cached_current_grades(self.user, self.edx_client, BACKEND_MITX_ONLINE)
         self.assert_cache_in_db(grades_keys=self.grades_ids)
         cache_time = UserCacheRefreshTime.objects.get(user=self.user)
         now = now_in_utc()
-        assert cache_time.current_grade <= now
+        assert cache_time.current_grade_mitxonline <= now
+        assert cache_time.current_grade is None
         assert mocked_index.delay.called is True
         mocked_index.reset_mock()
 
         # add another cached element for another course that will be removed by the refresh
-        cached_grade = CachedCurrentGradeFactory.create(user=self.user)
+        cached_grade = CachedCurrentGradeFactory.create(
+            user=self.user, course_run__courseware_backend=BACKEND_MITX_ONLINE
+        )
         self.assert_cache_in_db(grades_keys=list(self.grades_ids) + [cached_grade.course_run.edx_course_key])
-        CachedEdxDataApi.update_cached_current_grades(self.user, self.edx_client, BACKEND_EDX_ORG)
+        CachedEdxDataApi.update_cached_current_grades(self.user, self.edx_client, BACKEND_MITX_ONLINE)
         self.assert_cache_in_db(grades_keys=self.grades_ids)
         cache_time.refresh_from_db()
-        assert cache_time.current_grade >= now
+        assert cache_time.current_grade_mitxonline >= now
         mocked_index.delay.assert_called_once_with([self.user.id], check_if_changed=True)
 
     @patch('dashboard.api_edx_cache.CachedEdxDataApi.update_cached_current_grades')
-    @patch('dashboard.api_edx_cache.CachedEdxDataApi.update_cached_certificates')
     @patch('dashboard.api_edx_cache.CachedEdxDataApi.update_cached_enrollments')
-    @ddt.data(BACKEND_EDX_ORG, BACKEND_MITX_ONLINE)
-    def test_update_cache_if_expired(self, provider, mock_enr, mock_cert, mock_grade):
+    def test_update_cache_if_expired(self, mock_enr, mock_grade):
         """Test for update_cache_if_expired"""
-        all_mocks = (mock_enr, mock_cert, mock_grade, )
+        all_mocks = (mock_enr, mock_grade, )
 
-        with self.assertRaises(ValueError):
-            CachedEdxDataApi.update_cache_if_expired(self.user, self.edx_client, 'footype', provider)
+        # edX.org caches are no longer refreshed
+        for cache_type in ('footype', ) + CachedEdxDataApi.EDX_SUPPORTED_CACHES:
+            with self.assertRaises(ValueError):
+                CachedEdxDataApi.update_cache_if_expired(self.user, self.edx_client, cache_type, BACKEND_MITX_ONLINE)
 
         # if there is no entry in the UserCacheRefreshTime the cache is not fresh and needs to be refreshed
-        for cache_type in CachedEdxDataApi.CACHE_TYPES_BACKEND[provider]:
+        for cache_type in CachedEdxDataApi.MITXONLINE_SUPPORTED_CACHES:
             # the following is possible only because a mocked function is called
             assert UserCacheRefreshTime.objects.filter(user=self.user).exists() is False
-            CachedEdxDataApi.update_cache_if_expired(self.user, self.edx_client, cache_type, BACKEND_EDX_ORG)
-        if provider == BACKEND_MITX_ONLINE:
-            assert mock_enr.called is True
-            assert mock_grade.called is True
-        else:
-            for mock_func in all_mocks:
-                assert mock_func.called is True
+            CachedEdxDataApi.update_cache_if_expired(self.user, self.edx_client, cache_type, BACKEND_MITX_ONLINE)
         for mock_func in all_mocks:
+            assert mock_func.called is True
             mock_func.reset_mock()
 
         # if we create a fresh entry in the UserCacheRefreshTime, no update is called
         now = now_in_utc()
         user_cache = UserCacheRefreshTimeFactory.create(
             user=self.user,
-            enrollment=now,
-            certificate=now,
-            current_grade=now,
             current_grade_mitxonline=now,
             enrollment_mitxonline=now,
         )
-
-        for cache_type in CachedEdxDataApi.CACHE_TYPES_BACKEND[provider]:
-            CachedEdxDataApi.update_cache_if_expired(self.user, self.edx_client, cache_type, provider)
+        for cache_type in CachedEdxDataApi.MITXONLINE_SUPPORTED_CACHES:
+            CachedEdxDataApi.update_cache_if_expired(self.user, self.edx_client, cache_type, BACKEND_MITX_ONLINE)
         for mock_func in all_mocks:
             assert mock_func.called is False
 
         # moving back the last access time, the functions are called again
         yesterday = now - timedelta(days=1)
-        user_cache.enrollment = yesterday
-        user_cache.certificate = yesterday
-        user_cache.current_grade = yesterday
         user_cache.current_grade_mitxonline = yesterday
         user_cache.enrollment_mitxonline = yesterday
         user_cache.save()
-        for cache_type in CachedEdxDataApi.CACHE_TYPES_BACKEND[provider]:
-            CachedEdxDataApi.update_cache_if_expired(self.user, self.edx_client, cache_type, provider)
-        if provider == BACKEND_MITX_ONLINE:
-            assert mock_enr.called is True
-            assert mock_grade.called is True
-        else:
-            for mock_func in all_mocks:
-                assert mock_func.called is True
+        for cache_type in CachedEdxDataApi.MITXONLINE_SUPPORTED_CACHES:
+            CachedEdxDataApi.update_cache_if_expired(self.user, self.edx_client, cache_type, BACKEND_MITX_ONLINE)
+        for mock_func in all_mocks:
+            assert mock_func.called is True
 
     @patch('dashboard.api_edx_cache.CachedEdxDataApi.update_cached_enrollments')
     @ddt.data(400, 401, 405,)
@@ -465,31 +440,32 @@ class CachedEdxDataApiTests(MockedESTestCase):
         mock_enr.side_effect = raise_http_error
         if status_code in (400, 401):
             with self.assertRaises(InvalidCredentialStored):
-                CachedEdxDataApi.update_cache_if_expired(self.user, self.edx_client, CachedEdxDataApi.ENROLLMENT, BACKEND_EDX_ORG)
+                CachedEdxDataApi.update_cache_if_expired(
+                    self.user, self.edx_client, CachedEdxDataApi.ENROLLMENT_MITXONLINE, BACKEND_MITX_ONLINE
+                )
         else:
             with self.assertRaises(HTTPError):
-                CachedEdxDataApi.update_cache_if_expired(self.user, self.edx_client, CachedEdxDataApi.ENROLLMENT, BACKEND_EDX_ORG)
+                CachedEdxDataApi.update_cache_if_expired(
+                    self.user, self.edx_client, CachedEdxDataApi.ENROLLMENT_MITXONLINE, BACKEND_MITX_ONLINE
+                )
 
     @patch('dashboard.api_edx_cache.CachedEdxDataApi.update_cached_current_grades')
-    @patch('dashboard.api_edx_cache.CachedEdxDataApi.update_cached_certificates')
     @patch('dashboard.api_edx_cache.CachedEdxDataApi.update_cached_enrollments')
     @patch('backends.utils.refresh_user_token', autospec=True)
-    def test_update_all_cached_grade_data(self, mock_refr, mock_enr, mock_cert, mock_grade):
+    def test_update_all_cached_grade_data(self, mock_refr, mock_enr, mock_grade):
         """Test for update_all_cached_grade_data"""
         self.create_mitxonline_data()
-        for mock_func in (mock_refr, mock_enr, mock_cert, mock_grade, ):
+        for mock_func in (mock_refr, mock_enr, mock_grade, ):
             assert mock_func.called is False
         CachedEdxDataApi.update_all_cached_grade_data(self.user, BACKEND_MITX_ONLINE)
         assert mock_enr.called is False
         mock_refr.assert_called_once_with(self.user.social_auth.get(provider=BACKEND_MITX_ONLINE))
-        for mock_func in (mock_cert, mock_grade, ):
-            mock_func.assert_called_once_with(self.user, ANY, BACKEND_MITX_ONLINE)
+        mock_grade.assert_called_once_with(self.user, ANY, BACKEND_MITX_ONLINE)
 
     @patch('dashboard.api_edx_cache.CachedEdxDataApi.update_cached_current_grades')
-    @patch('dashboard.api_edx_cache.CachedEdxDataApi.update_cached_certificates')
     @patch('backends.utils.refresh_user_token', autospec=True)
-    def test_update_all_cached_grade_data_edxorg(self, mock_refr, mock_cert, mock_grade):
+    def test_update_all_cached_grade_data_edxorg(self, mock_refr, mock_grade):
         """update_all_cached_grade_data doesn't call edX.org: the stored edX.org grades and certificates are final"""
         CachedEdxDataApi.update_all_cached_grade_data(self.user, BACKEND_EDX_ORG)
-        for mock_func in (mock_refr, mock_cert, mock_grade, ):
+        for mock_func in (mock_refr, mock_grade, ):
             assert mock_func.called is False
