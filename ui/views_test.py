@@ -3,8 +3,10 @@ Test end to end django views.
 """
 import json
 from unittest.mock import patch, Mock
+from urllib.parse import parse_qs, urlparse
 
 import ddt
+from django.conf import settings
 from django.db.models.signals import post_save
 from django.test import override_settings
 from django.urls import reverse
@@ -16,6 +18,7 @@ from rolepermissions.permissions import available_perm_status
 from wagtail.images.models import Image
 from wagtail.images.tests.utils import get_test_image_file
 
+from backends.constants import BACKEND_EDX_ORG, BACKEND_MITX_ONLINE
 from cms.factories import (FacultyFactory, InfoLinksFactory,
                            ProgramCourseFactory, SemesterDateFactory)
 from cms.models import HomePage, ProgramPage
@@ -852,3 +855,68 @@ class TestUsersPage(ViewsTests):
         """
         resp = self.client.get(reverse('ui-users'))
         assert resp.status_code == 404
+
+
+@ddt.ddt
+@override_settings(
+    MITXONLINE_BASE_URL="https://courses.mitxonline.example.com/",
+    SOCIAL_AUTH_MITXONLINE_KEY="mm-client-id",
+)
+class TestLogout(ViewsTests):
+    """Tests for the logout view"""
+
+    def login_with(self, backend):
+        """Log a user in as if they had signed in through the given backend"""
+        self.create_and_login_user()
+        session = self.client.session
+        session["social_auth_last_login_backend"] = backend
+        session.save()
+        # sessions are signed cookies, so the cookie must carry the saved session
+        self.client.cookies[settings.SESSION_COOKIE_NAME] = session.session_key
+
+    def test_mitxonline_user_is_sent_to_lms_logout(self):
+        """A user who signed in through MITx Online is logged out of the LMS too"""
+        self.login_with(BACKEND_MITX_ONLINE)
+        resp = self.client.get(reverse("logout"))
+        assert resp.status_code == 302
+        url = urlparse(resp.url)
+        assert f"{url.scheme}://{url.netloc}{url.path}" == (
+            "https://courses.mitxonline.example.com/logout"
+        )
+        assert parse_qs(url.query) == {
+            "redirect_url": ["http://testserver/"],
+            "client_id": ["mm-client-id"],
+        }
+        assert "_auth_user_id" not in self.client.session
+
+    @ddt.data("https://courses.mitxonline.example.com", "https://courses.mitxonline.example.com/")
+    def test_lms_logout_url_with_or_without_trailing_slash(self, base_url):
+        """The LMS logout URL is at the LMS root, like the login URLs, whatever the trailing slash"""
+        self.login_with(BACKEND_MITX_ONLINE)
+        with self.settings(MITXONLINE_BASE_URL=base_url):
+            resp = self.client.get(reverse("logout"))
+        assert resp.url.startswith("https://courses.mitxonline.example.com/logout?")
+
+    @ddt.data(BACKEND_EDX_ORG, None)
+    def test_other_users_go_home(self, backend):
+        """Users who did not sign in through MITx Online are sent to the home page"""
+        if backend:
+            self.login_with(backend)
+        else:
+            self.create_and_login_user()
+        resp = self.client.get(reverse("logout"))
+        assert resp.status_code == 302
+        assert resp.url == "/"
+        assert "_auth_user_id" not in self.client.session
+
+    @override_settings(MITXONLINE_BASE_URL="")
+    def test_no_mitxonline_url(self):
+        """Without a MITx Online URL the user is sent to the home page"""
+        self.login_with(BACKEND_MITX_ONLINE)
+        resp = self.client.get(reverse("logout"))
+        assert resp.url == "/"
+
+    def test_anonymous(self):
+        """An anonymous user is sent to the home page"""
+        resp = self.client.get(reverse("logout"))
+        assert resp.url == "/"
