@@ -175,7 +175,6 @@ if DEBUG:
     )
 
 AUTHENTICATION_BACKENDS = (
-    'backends.edxorg.EdxOrgOAuth2',
     'backends.mitxonline.MitxOnlineOAuth2',
     # the following needs to stay here to allow login of local users
     'django.contrib.auth.backends.ModelBackend',

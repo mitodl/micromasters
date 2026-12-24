@@ -15,7 +15,8 @@ from edx_api.client import EdxApi
 from edx_api.enrollments import Enrollments
 
 from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
-                                COURSEWARE_BACKEND_URL, COURSEWARE_BACKENDS)
+                                COURSEWARE_BACKEND_URL, COURSEWARE_BACKENDS,
+                                SYNCED_COURSEWARE_BACKENDS)
 from backends.exceptions import InvalidCredentialStored
 from cms.factories import CourseCertificateSignatoriesFactory
 from courses.factories import (CourseFactory, CourseRunFactory,
@@ -1449,15 +1450,18 @@ class UserProgramInfoIntegrationTest(MockedESTestCase):
     @ddt.data([[True], [False]])
     @patch('backends.edxorg.EdxOrgOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
     @patch('dashboard.api_edx_cache.CachedEdxDataApi.update_cache_if_expired', new_callable=MagicMock)
-    def test_format(self, update_cache, mock_cache_refresh, mock_refresh_token):
-        """Test that get_user_program_info fetches edx data and returns a list of Program data"""
+    def test_format(self, update_cache, mock_cache_refresh, mock_refresh_token):  # pylint: disable=unused-argument
+        """
+        Test that get_user_program_info returns a list of Program data, without refreshing
+        the edX.org data of a learner who only has an edX.org social auth
+        """
         result = api.get_user_program_info(self.user)
-        assert mock_refresh_token.call_count == (1 if update_cache else 0)
-        assert mock_cache_refresh.call_count == (len(CachedEdxDataApi.EDX_SUPPORTED_CACHES) if update_cache else 0)
+        assert mock_refresh_token.call_count == 0
+        assert mock_cache_refresh.call_count == 0
 
         assert isinstance(result, dict)
         assert 'is_edx_data_fresh' in result
-        assert result['is_edx_data_fresh'] is False
+        assert result['is_edx_data_fresh'] is True
         assert 'programs' in result
         assert len(result['programs']) == 2
         for i in range(2):
@@ -1622,9 +1626,10 @@ class UserProgramInfoIntegrationTest(MockedESTestCase):
     @patch('dashboard.api.update_cache_for_backend', autospec=True, return_value=True)
     def test_exception_in_refresh_cache(self, mock_cache_refresh):
         """Test in case the backend refresh cache raises any other exception"""
+        UserSocialAuthFactory.create(user=self.user, provider=BACKEND_MITX_ONLINE)
         mock_cache_refresh.side_effect = ZeroDivisionError
         result = api.get_user_program_info(self.user)
-        assert mock_cache_refresh.call_count == 2
+        assert mock_cache_refresh.call_count == len(SYNCED_COURSEWARE_BACKENDS)
         assert isinstance(result, dict)
         assert 'is_edx_data_fresh' in result
         assert result['is_edx_data_fresh'] is False
@@ -1655,7 +1660,7 @@ class UserProgramInfoIntegrationTest(MockedESTestCase):
         add_paid_order_for_course(self.user, current_run)
 
         result = api.get_user_program_info(self.user)
-        assert mock_cache_refresh.call_count == 2
+        mock_cache_refresh.assert_called_once_with(self.user, BACKEND_MITX_ONLINE)
 
         assert len(result['programs']) == 2
         for program_result in result['programs']:
@@ -1665,11 +1670,13 @@ class UserProgramInfoIntegrationTest(MockedESTestCase):
 
     @patch('dashboard.api.update_cache_for_backend', autospec=True, return_value=True)
     @ddt.data(
-        [BACKEND_EDX_ORG],
-        [BACKEND_MITX_ONLINE],
-        [BACKEND_MITX_ONLINE, BACKEND_EDX_ORG],
+        # edX.org is no longer refreshed, so its credentials are never reported as invalid
+        ([BACKEND_EDX_ORG], []),
+        ([BACKEND_MITX_ONLINE], [BACKEND_MITX_ONLINE]),
+        ([BACKEND_MITX_ONLINE, BACKEND_EDX_ORG], [BACKEND_MITX_ONLINE]),
     )
-    def test_returns_courseruns_for_failed_cache_update(self, invalid_backends, mock_cache_refresh):  # pylint: disable=unused-argument
+    @ddt.unpack
+    def test_returns_courseruns_for_failed_cache_update(self, invalid_backends, expected_invalid_backends, mock_cache_refresh):  # pylint: disable=unused-argument
         """Test that user in enrolled in future run but not enrolled in current course runs"""
         # create course runs for mitxonline backend
         UserSocialAuthFactory.create(user=self.user, provider=BACKEND_MITX_ONLINE)
@@ -1696,13 +1703,13 @@ class UserProgramInfoIntegrationTest(MockedESTestCase):
         mock_cache_refresh.side_effect = _raise_invalid_backend
 
         result = api.get_user_program_info(self.user)
-        assert mock_cache_refresh.call_count == 2
+        mock_cache_refresh.assert_called_once_with(self.user, BACKEND_MITX_ONLINE)
 
         assert len(result['programs']) == 2
         for program_result in result['programs']:
             assert program_result is not None
             assert len(program_result['courses'][0]['runs']) == 1
-        assert result["invalid_backend_credentials"] == invalid_backends
+        assert result["invalid_backend_credentials"] == expected_invalid_backends
 
 
 class InfoProgramTest(MockedESTestCase):
@@ -2142,7 +2149,7 @@ def _make_fake_real_user():
     user.profile.fake_user = False
     user.profile.save()
     now = now_in_utc()
-    UserCacheRefreshTimeFactory.create(user=user, enrollment=now, certificate=now, current_grade=now)
+    UserCacheRefreshTimeFactory.create(user=user, enrollment_mitxonline=now, current_grade_mitxonline=now)
     return user
 
 
@@ -2214,32 +2221,48 @@ def test_calculate_missing_social_auth(users_without_with_cache):
     assert sorted(api.calculate_users_to_refresh_in_bulk()) == sorted([user.id for user in needs_update[1:]])
 
 
-@pytest.mark.parametrize("enrollment,certificate,current_grade,expired", [
-    [None, 0, 0, True],
-    [0, None, 0, True],
-    [0, 0, None, True],
-    [-5, 0, 0, False],
-    [0, -5, 0, False],
-    [0, 0, -5, False],
-    [5, 0, 0, True],
-    [0, 5, 0, True],
-    [0, 0, 5, True],
+@pytest.mark.parametrize("enrollment,current_grade,expired", [
+    [None, 0, True],
+    [0, None, True],
+    [-5, 0, False],
+    [0, -5, False],
+    [5, 0, True],
+    [0, 5, True],
 ])
-def test_calculate_expired(users_without_with_cache, enrollment, certificate, current_grade, expired):
+def test_calculate_expired(users_without_with_cache, enrollment, current_grade, expired):
     """
-    Users with some part of their cache that is expired should show up as needing update
+    Users with some part of their MITx Online cache that is expired should show up as needing update
     """
     needs_update, up_to_date = users_without_with_cache
     cache = up_to_date[0].usercacherefreshtime
-    cache.enrollment = now_in_utc() - timedelta(hours=6, minutes=enrollment - 1) if enrollment is not None else None
-    cache.certificate = now_in_utc() - timedelta(hours=6, minutes=certificate - 1) if certificate is not None else None
-    cache.current_grade = (
+    cache.enrollment_mitxonline = (
+        now_in_utc() - timedelta(hours=6, minutes=enrollment - 1) if enrollment is not None else None
+    )
+    cache.current_grade_mitxonline = (
         now_in_utc() - timedelta(hours=6, minutes=current_grade - 1) if current_grade is not None else None
     )
     cache.save()
 
     expected = needs_update + [up_to_date[0]] if expired else needs_update
     assert sorted(api.calculate_users_to_refresh_in_bulk()) == sorted([user.id for user in expected])
+
+
+def test_calculate_ignores_edxorg_cache(users_without_with_cache):
+    """
+    edX.org data is no longer refreshed: edX.org-only users aren't selected, and old edX.org
+    timestamps don't make a MITx Online user stale
+    """
+    needs_update, up_to_date = users_without_with_cache
+    edx_only = up_to_date[0]
+    edx_only.social_auth.filter(provider=BACKEND_MITX_ONLINE).delete()
+    edx_only.usercacherefreshtime.delete()
+    assert edx_only.social_auth.filter(provider=BACKEND_EDX_ORG).exists()
+    old = now_in_utc() - timedelta(days=30)
+    cache = up_to_date[1].usercacherefreshtime
+    cache.enrollment = cache.certificate = cache.current_grade = old
+    cache.save()
+
+    assert sorted(api.calculate_users_to_refresh_in_bulk()) == sorted([user.id for user in needs_update])
 
 
 def test_calculate_exclude_users(users_without_with_cache, patched_redis_keys):
@@ -2252,6 +2275,21 @@ def test_calculate_exclude_users(users_without_with_cache, patched_redis_keys):
     con.sadd(TEST_CACHE_KEY_USER_IDS_NOT_TO_UPDATE, needs_update[0].id)
 
     assert sorted(api.calculate_users_to_refresh_in_bulk()) == sorted([user.id for user in expected])
+
+
+def test_calculate_ignores_old_failure_blocklist(users_without_with_cache):
+    """
+    Users excluded under the old, shared key (mostly edX.org refresh failures) still get MITx Online refreshes
+    """
+    needs_update, _ = users_without_with_cache
+    old_key = "failed_cache_update_users_not_to_update"
+    assert api.CACHE_KEY_FAILED_USERS_NOT_TO_UPDATE != old_key
+    con = get_redis_connection('redis')
+    con.sadd(old_key, needs_update[0].id)
+    try:
+        assert sorted(api.calculate_users_to_refresh_in_bulk()) == sorted([user.id for user in needs_update])
+    finally:
+        con.delete(old_key)
 
 
 def test_calculate_excludes_dedp_users(users_without_with_cache):

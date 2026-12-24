@@ -261,58 +261,37 @@ class CachedEdxDataApiTests(MockedESTestCase):
         for cache_type in CachedEdxDataApi.MITXONLINE_SUPPORTED_CACHES:
             assert CachedEdxDataApi.is_cache_fresh(self.user, cache_type) is True
 
-    @ddt.data('certificate', 'enrollment', 'current_grade')
-    def test_are_all_caches_fresh(self, cache_type):
-        """Test for are_all_caches_fresh"""
+    def test_are_all_caches_fresh_ignores_edxorg(self):
+        """edX.org data is no longer refreshed, so missing or old edX.org timestamps don't make the caches stale"""
+        assert UserCacheRefreshTime.objects.filter(user=self.user).exists() is False
+        assert CachedEdxDataApi.are_all_caches_fresh(self.user) is True
+        yesterday = now_in_utc() - timedelta(days=1)
+        UserCacheRefreshTimeFactory.create(
+            user=self.user,
+            enrollment=yesterday,
+            certificate=yesterday,
+            current_grade=yesterday,
+        )
+        assert CachedEdxDataApi.are_all_caches_fresh(self.user) is True
+
+    @ddt.data('enrollment_mitxonline', 'current_grade_mitxonline')
+    def test_are_all_caches_fresh_mitxonline(self, cache_type):
+        """
+        Test are_all_caches_fresh returns false when a MITx Online cache of a learner with
+        MITx Online social auth is missing or out of date
+        """
+        self.create_mitxonline_data()
         assert UserCacheRefreshTime.objects.filter(user=self.user).exists() is False
         assert CachedEdxDataApi.are_all_caches_fresh(self.user) is False
         now = now_in_utc()
         yesterday = now - timedelta(days=1)
-        user_cache = UserCacheRefreshTimeFactory.create(
+        user_cache = UserCacheRefreshTime.objects.create(
             user=self.user,
-            enrollment=now,
-            certificate=now,
-            current_grade=now,
+            enrollment_mitxonline=now,
+            current_grade_mitxonline=now,
         )
         assert CachedEdxDataApi.are_all_caches_fresh(self.user) is True
         setattr(user_cache, cache_type, yesterday)
-        user_cache.save()
-        assert CachedEdxDataApi.are_all_caches_fresh(self.user) is False
-        setattr(user_cache, cache_type, now)
-        user_cache.save()
-        assert CachedEdxDataApi.are_all_caches_fresh(self.user) is True
-
-    def test_are_all_caches_fresh_if_social_auth_exists(self):
-        """
-        Test are_all_caches_fresh returns false for backends that have social
-        auth and are out of date
-        """
-        assert UserCacheRefreshTime.objects.filter(user=self.user).exists() is False
-        assert CachedEdxDataApi.are_all_caches_fresh(self.user) is False
-        now = now_in_utc()
-        yesterday = now - timedelta(days=1)
-        UserCacheRefreshTime.objects.create(
-            user=self.user,
-            enrollment=now,
-            certificate=now,
-            current_grade=now,
-
-        )
-        assert CachedEdxDataApi.are_all_caches_fresh(self.user) is True
-        self.create_mitxonline_data()
-        assert CachedEdxDataApi.are_all_caches_fresh(self.user) is False
-        updated_values = {
-            'user': self.user,
-            'current_grade_mitxonline': yesterday,
-            'enrollment_mitxonline': now
-        }
-        user_cache, _ = models.UserCacheRefreshTime.objects.update_or_create(user=self.user, defaults=updated_values)
-        assert CachedEdxDataApi.are_all_caches_fresh(self.user) is False
-        user_cache.current_grade_mitxonline = now
-        user_cache.save()
-        assert CachedEdxDataApi.are_all_caches_fresh(self.user) is True
-
-        setattr(user_cache, CachedEdxDataApi.ENROLLMENT, yesterday)
         user_cache.save()
         assert CachedEdxDataApi.are_all_caches_fresh(self.user) is False
 
@@ -497,10 +476,20 @@ class CachedEdxDataApiTests(MockedESTestCase):
     @patch('backends.utils.refresh_user_token', autospec=True)
     def test_update_all_cached_grade_data(self, mock_refr, mock_enr, mock_cert, mock_grade):
         """Test for update_all_cached_grade_data"""
+        self.create_mitxonline_data()
         for mock_func in (mock_refr, mock_enr, mock_cert, mock_grade, ):
             assert mock_func.called is False
-        CachedEdxDataApi.update_all_cached_grade_data(self.user, BACKEND_EDX_ORG)
+        CachedEdxDataApi.update_all_cached_grade_data(self.user, BACKEND_MITX_ONLINE)
         assert mock_enr.called is False
-        mock_refr.assert_called_once_with(self.user.social_auth.get(provider=EdxOrgOAuth2.name))
+        mock_refr.assert_called_once_with(self.user.social_auth.get(provider=BACKEND_MITX_ONLINE))
         for mock_func in (mock_cert, mock_grade, ):
-            mock_func.assert_called_once_with(self.user, ANY, BACKEND_EDX_ORG)
+            mock_func.assert_called_once_with(self.user, ANY, BACKEND_MITX_ONLINE)
+
+    @patch('dashboard.api_edx_cache.CachedEdxDataApi.update_cached_current_grades')
+    @patch('dashboard.api_edx_cache.CachedEdxDataApi.update_cached_certificates')
+    @patch('backends.utils.refresh_user_token', autospec=True)
+    def test_update_all_cached_grade_data_edxorg(self, mock_refr, mock_cert, mock_grade):
+        """update_all_cached_grade_data doesn't call edX.org: the stored edX.org grades and certificates are final"""
+        CachedEdxDataApi.update_all_cached_grade_data(self.user, BACKEND_EDX_ORG)
+        for mock_func in (mock_refr, mock_cert, mock_grade, ):
+            assert mock_func.called is False

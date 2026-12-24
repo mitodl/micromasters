@@ -18,10 +18,10 @@ from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
 from backends.utils import InvalidCredentialStored
 from courses.factories import CourseRunFactory, ProgramFactory
 from courses.models import CourseRun
-from dashboard.api_edx_cache import CachedEdxDataApi
 from dashboard.factories import (ProgramEnrollmentFactory,
                                  UserCacheRefreshTimeFactory)
 from dashboard.models import CachedEnrollment, ProgramEnrollment
+from dashboard.views import UNSUPPORTED_BACKEND_ERROR
 from exams.factories import ExamAuthorizationFactory, ExamRunFactory
 from exams.models import ExamAuthorization
 from micromasters.exceptions import PossiblyImproperlyConfigured
@@ -79,10 +79,11 @@ class DashboardTest(MockedESTestCase, APITestCase):
 
     @patch('dashboard.api_edx_cache.CachedEdxDataApi.update_cache_if_expired', new_callable=MagicMock)
     def test_get_dashboard(self, mock_cache_refresh):
-        """Test for GET"""
-        with patch('backends.utils.refresh_user_token', autospec=True):
+        """Test for GET, which doesn't refresh the edX.org data of a learner with only an edX.org social auth"""
+        with patch('backends.utils.refresh_user_token', autospec=True) as mock_refresh_token:
             result = self.client.get(self.url)
-        assert mock_cache_refresh.call_count == len(CachedEdxDataApi.EDX_SUPPORTED_CACHES)
+        assert mock_refresh_token.call_count == 0
+        assert mock_cache_refresh.call_count == 0
         assert 'programs' in result.data
         assert 'is_edx_data_fresh' in result.data
         assert result.data['is_edx_data_fresh'] is True
@@ -130,8 +131,11 @@ class DashboardTokensTest(MockedESTestCase, APITestCase):
     def setUpTestData(cls):
         super().setUpTestData()
         # create a user
-        cls.user = SocialUserFactory.create(social_auth__extra_data=social_extra_data)
-        cls.social_auth = cls.user.social_auth.get(provider=BACKEND_EDX_ORG)
+        cls.user = SocialUserFactory.create(
+            social_auth__provider=BACKEND_MITX_ONLINE,
+            social_auth__extra_data=social_extra_data,
+        )
+        cls.social_auth = cls.user.social_auth.get(provider=BACKEND_MITX_ONLINE)
         cls.enrollments = Enrollments([])
 
         # url for the dashboard
@@ -158,23 +162,25 @@ class DashboardTokensTest(MockedESTestCase, APITestCase):
 
     @patch('backends.mitxonline.MitxOnlineOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
     @patch('backends.edxorg.EdxOrgOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
-    def test_refresh_token(self, mock_refresh, mock_refresh_mitxonline):
-        """Test to verify that the access token is refreshed if it has expired"""
+    def test_refresh_token(self, mock_refresh_edxorg, mock_refresh):
+        """
+        Test to verify that the MITx Online access token is refreshed if it has expired,
+        and the edX.org one is not refreshed at all
+        """
         extra_data = {
             "updated_at": (self.now - timedelta(weeks=1)).timestamp(),
             "expires_in": 100  # seconds
         }
         self.update_social_extra_data(extra_data)
+        UserSocialAuthFactory.create(user=self.user, provider=BACKEND_EDX_ORG, extra_data={
+            **social_extra_data, **extra_data
+        })
         res = self.get_with_mocked_enrollments()
         assert mock_refresh.called
-        assert res.status_code == status.HTTP_200_OK
-        social_auth_2 = UserSocialAuthFactory.create(user=self.user, provider=BACKEND_MITX_ONLINE)
-        social_auth_2.extra_data.update(extra_data)
-        res = self.get_with_mocked_enrollments()
-        assert mock_refresh_mitxonline.called
+        assert not mock_refresh_edxorg.called
         assert res.status_code == status.HTTP_200_OK
 
-    @patch('backends.edxorg.EdxOrgOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
+    @patch('backends.mitxonline.MitxOnlineOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
     def test_refresh_token_still_valid(self, mock_refresh):
         """Test to verify that the access token is not refreshed if it has not expired"""
         extra_data = {
@@ -186,7 +192,7 @@ class DashboardTokensTest(MockedESTestCase, APITestCase):
         assert not mock_refresh.called
         assert res.status_code == status.HTTP_200_OK
 
-    @patch('backends.edxorg.EdxOrgOAuth2.refresh_token', autospec=True)
+    @patch('backends.mitxonline.MitxOnlineOAuth2.refresh_token', autospec=True)
     @ddt.data(400, 401,)
     def test_refresh_token_invalid(self, status_code, mock_refresh):
         """Test to check what happens when the OAUTH server returns an invalid status code"""
@@ -218,11 +224,11 @@ class UserCourseEnrollmentTest(MockedESTestCase, APITestCase):
     def setUpTestData(cls):
         super().setUpTestData()
         # create a user
-        cls.user = SocialUserFactory.create()
+        cls.user = SocialUserFactory.create(social_auth__provider=BACKEND_MITX_ONLINE)
 
         # create the course run
         cls.course_id = "edx+fake+key"
-        cls.course_run = CourseRunFactory.create(edx_course_key=cls.course_id)
+        cls.course_run = CourseRunFactory.create(edx_course_key=cls.course_id, courseware_backend=BACKEND_MITX_ONLINE)
 
         # url for the dashboard
         cls.url = reverse('user_course_enrollments')
@@ -302,7 +308,7 @@ class UserCourseEnrollmentTest(MockedESTestCase, APITestCase):
         assert isinstance(resp.data, dict)
         assert 'error' in resp.data
 
-    @ddt.data(BACKEND_EDX_ORG, BACKEND_MITX_ONLINE)
+    @ddt.data(BACKEND_MITX_ONLINE)
     @patch('search.tasks.index_users', autospec=True)
     @patch('dashboard.views.EdxApi', autospec=True)
     @patch('backends.utils.refresh_user_token', autospec=True)
@@ -332,6 +338,20 @@ class UserCourseEnrollmentTest(MockedESTestCase, APITestCase):
         cache_enr = CachedEnrollment.objects.filter(
             user=self.user, course_run__edx_course_key=self.course_id).first()
         assert cache_enr is not None
+
+
+    @patch('dashboard.views.EdxApi', autospec=True)
+    @patch('backends.utils.refresh_user_token', autospec=True)
+    def test_enrollment_edxorg(self, mock_refresh, mock_edx_api):
+        """
+        Enrolling in an edX.org course run returns an error without calling edX.org
+        """
+        CourseRun.objects.filter(edx_course_key=self.course_id).update(courseware_backend=BACKEND_EDX_ORG)
+        resp = self.client.post(self.url, {'course_id': self.course_id}, format='json')
+        assert resp.status_code == status.HTTP_400_BAD_REQUEST
+        assert resp.data == {'error': UNSUPPORTED_BACKEND_ERROR}
+        assert mock_refresh.called is False
+        assert mock_edx_api.called is False
 
 
 class UnEnrollProgramsTest(MockedESTestCase, APITestCase):
@@ -470,11 +490,11 @@ class UserExamEnrollmentTest(MockedESTestCase, APITestCase):
     def setUpTestData(cls):
         super().setUpTestData()
         # create a user
-        cls.user = SocialUserFactory.create()
+        cls.user = SocialUserFactory.create(social_auth__provider=BACKEND_MITX_ONLINE)
 
         # create the exam run and authorization
         cls.exam_course_id = "edx+fake+key"
-        cls.course_run = CourseRunFactory.create()
+        cls.course_run = CourseRunFactory.create(courseware_backend=BACKEND_MITX_ONLINE)
         cls.exam_run = ExamRunFactory.create(edx_exam_course_key=cls.exam_course_id, course=cls.course_run.course)
         cls.auth = ExamAuthorizationFactory.create(
             user=cls.user,
@@ -584,7 +604,7 @@ class UserExamEnrollmentTest(MockedESTestCase, APITestCase):
         assert isinstance(resp.data, dict)
         assert 'error' in resp.data
 
-    @ddt.data(BACKEND_EDX_ORG, BACKEND_MITX_ONLINE)
+    @ddt.data(BACKEND_MITX_ONLINE)
     @patch('dashboard.views.EdxApi', autospec=True)
     @patch('backends.utils.refresh_user_token', autospec=True)
     @patch('edx_api.enrollments.Enrollments.get_enrolled_course_ids', autospec=True)
@@ -615,3 +635,17 @@ class UserExamEnrollmentTest(MockedESTestCase, APITestCase):
             call(user_social.extra_data, COURSEWARE_BACKEND_URL[backend])
         ])
         mock_edx_enr.assert_called_once_with(self.exam_course_id, user_social.uid)
+
+    @patch('dashboard.views.EdxApi', autospec=True)
+    @patch('backends.utils.refresh_user_token', autospec=True)
+    def test_enrollment_edxorg(self, mock_refresh, mock_edx_api):
+        """
+        Enrolling in the exam of an edX.org course returns an error without calling edX.org
+        """
+        self.course_run.courseware_backend = BACKEND_EDX_ORG
+        self.course_run.save()
+        resp = self.get_with_mocked_enrollments()
+        assert resp.status_code == status.HTTP_400_BAD_REQUEST
+        assert resp.data == {'error': UNSUPPORTED_BACKEND_ERROR}
+        assert mock_refresh.called is False
+        assert mock_edx_api.called is False

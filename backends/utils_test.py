@@ -9,7 +9,7 @@ from requests.exceptions import HTTPError
 
 from backends import utils
 from backends.constants import BACKEND_EDX_ORG
-from backends.edxorg import EdxOrgOAuth2
+from backends.mitxonline import MitxOnlineOAuth2
 from micromasters.utils import now_in_utc
 from profiles.factories import UserFactory
 from search.base import MockedESTestCase
@@ -33,8 +33,8 @@ class RefreshTest(MockedESTestCase):
         cls.user = UserFactory.create()
         # create a social auth for the user
         cls.user.social_auth.create(
-            provider=EdxOrgOAuth2.name,
-            uid=f"{cls.user.username}_edx",
+            provider=MitxOnlineOAuth2.name,
+            uid=f"{cls.user.username}_mitxonline",
             extra_data=social_extra_data
         )
 
@@ -44,12 +44,12 @@ class RefreshTest(MockedESTestCase):
 
     def update_social_extra_data(self, data):
         """Helper function to update the python social auth extra data"""
-        social_user = self.user.social_auth.get(provider=EdxOrgOAuth2.name)
+        social_user = self.user.social_auth.get(provider=MitxOnlineOAuth2.name)
         social_user.extra_data.update(data)
         social_user.save()
         return social_user
 
-    @patch('backends.edxorg.EdxOrgOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
+    @patch('backends.mitxonline.MitxOnlineOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
     def test_refresh(self, mock_refresh):
         """The refresh needs to be called"""
         extra_data = {
@@ -60,16 +60,16 @@ class RefreshTest(MockedESTestCase):
         utils.refresh_user_token(social_user)
         assert mock_refresh.called
 
-    @patch('backends.edxorg.EdxOrgOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
+    @patch('backends.mitxonline.MitxOnlineOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
     def test_refresh_no_extradata(self, mock_refresh):
         """The refresh needs to be called because there is not valid timestamps"""
-        social_user = self.user.social_auth.get(provider=EdxOrgOAuth2.name)
+        social_user = self.user.social_auth.get(provider=MitxOnlineOAuth2.name)
         social_user.extra_data = {"access_token": "fooooootoken", "refresh_token": "baaaarrefresh"}
         social_user.save()
         utils.refresh_user_token(social_user)
         assert mock_refresh.called
 
-    @patch('backends.edxorg.EdxOrgOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
+    @patch('backends.mitxonline.MitxOnlineOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
     def test_no_refresh(self, mock_refresh):
         """The refresh does not need to be called"""
         extra_data = {
@@ -80,7 +80,7 @@ class RefreshTest(MockedESTestCase):
         utils.refresh_user_token(social_user)
         assert not mock_refresh.called
 
-    @patch('backends.edxorg.EdxOrgOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
+    @patch('backends.mitxonline.MitxOnlineOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
     def test_refresh_400_error_server(self, mock_refresh):
         """Test to check what happens when the OAUTH server returns 400 code"""
         def raise_http_error(*args, **kwargs):  # pylint: disable=unused-argument
@@ -91,11 +91,11 @@ class RefreshTest(MockedESTestCase):
             raise error
 
         mock_refresh.side_effect = raise_http_error
-        social_user = self.user.social_auth.get(provider=EdxOrgOAuth2.name)
+        social_user = self.user.social_auth.get(provider=MitxOnlineOAuth2.name)
         with self.assertRaises(utils.InvalidCredentialStored):
             utils._send_refresh_request(social_user)
 
-    @patch('backends.edxorg.EdxOrgOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
+    @patch('backends.mitxonline.MitxOnlineOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
     def test_refresh_401_error_server(self, mock_refresh):
         """Test to check what happens when the OAUTH server returns 401 code"""
         def raise_http_error(*args, **kwargs):  # pylint: disable=unused-argument
@@ -106,11 +106,11 @@ class RefreshTest(MockedESTestCase):
             raise error
 
         mock_refresh.side_effect = raise_http_error
-        social_user = self.user.social_auth.get(provider=EdxOrgOAuth2.name)
+        social_user = self.user.social_auth.get(provider=MitxOnlineOAuth2.name)
         with self.assertRaises(utils.InvalidCredentialStored):
             utils._send_refresh_request(social_user)
 
-    @patch('backends.edxorg.EdxOrgOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
+    @patch('backends.mitxonline.MitxOnlineOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
     def test_refresh_500_error_server(self, mock_refresh):
         """Test to check what happens when the OAUTH server returns 500 code"""
         def raise_http_error(*args, **kwargs):  # pylint: disable=unused-argument
@@ -121,7 +121,7 @@ class RefreshTest(MockedESTestCase):
             raise error
 
         mock_refresh.side_effect = raise_http_error
-        social_user = self.user.social_auth.get(provider=EdxOrgOAuth2.name)
+        social_user = self.user.social_auth.get(provider=MitxOnlineOAuth2.name)
         with self.assertRaises(HTTPError):
             utils._send_refresh_request(social_user)
 

@@ -17,7 +17,7 @@ from edx_api.client import EdxApi
 
 from backends import utils
 from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
-                                COURSEWARE_BACKEND_URL, COURSEWARE_BACKENDS)
+                                COURSEWARE_BACKEND_URL, SYNCED_COURSEWARE_BACKENDS)
 from backends.exceptions import InvalidCredentialStored
 from backends.utils import has_social_auth
 from courses.models import CourseRun, ElectiveCourse, Program
@@ -36,9 +36,11 @@ from profiles.api import get_social_auth
 
 User = get_user_model()
 
-CACHE_KEY_FAILURE_NUMS_BY_USER = "update_cache_401_failure_numbers"
+# Only MITx Online data is refreshed now. The keys are new so that users counted or excluded
+# because of edX.org refresh failures under the old keys get MITx Online refreshes again.
+CACHE_KEY_FAILURE_NUMS_BY_USER = "update_cache_401_failure_numbers_mitxonline"
 # key that stores user ids to exclude from cache update
-CACHE_KEY_FAILED_USERS_NOT_TO_UPDATE = "failed_cache_update_users_not_to_update"
+CACHE_KEY_FAILED_USERS_NOT_TO_UPDATE = "failed_cache_update_users_not_to_update_mitxonline"
 FIELD_USER_ID_BASE_STR = "user_{0}"
 
 log = logging.getLogger(__name__)
@@ -140,7 +142,7 @@ def get_user_program_info(user, *, update_cache=True):
     """
     invalid_backend_credentials = []
     if update_cache:
-        for backend in COURSEWARE_BACKENDS:
+        for backend in SYNCED_COURSEWARE_BACKENDS:
             try:
                 update_cache_for_backend(user, backend)
             except InvalidCredentialStored:
@@ -180,7 +182,6 @@ def get_info_for_program(mmtrack):
     """
     # basic data for the program
     backend = BACKEND_MITX_ONLINE if mmtrack.program.has_mitxonline_courses else BACKEND_EDX_ORG
-    print(has_social_auth(mmtrack.user, backend))
     data = {
         "id": mmtrack.program.pk,
         "description": mmtrack.program.description,
@@ -650,16 +651,18 @@ def calculate_users_to_refresh_in_bulk():
     """
     refresh_time_limit = now_in_utc() - datetime.timedelta(hours=6)
 
-    all_users = User.objects.filter(is_active=True, profile__fake_user=False).exclude(social_auth=None)
+    # only MITx Online data is still refreshed (see SYNCED_COURSEWARE_BACKENDS)
+    all_users = User.objects.filter(
+        is_active=True, profile__fake_user=False, social_auth__provider=BACKEND_MITX_ONLINE
+    ).distinct()
 
     con = get_redis_connection("redis")
     user_ids_invalid_credentials = con.smembers(CACHE_KEY_FAILED_USERS_NOT_TO_UPDATE)
 
     # If one of these fields is null in the database the gte expression will be false, so we will refresh those users
     users_not_expired = all_users.filter(
-        usercacherefreshtime__enrollment__gte=refresh_time_limit,
-        usercacherefreshtime__certificate__gte=refresh_time_limit,
-        usercacherefreshtime__current_grade__gte=refresh_time_limit
+        usercacherefreshtime__enrollment_mitxonline__gte=refresh_time_limit,
+        usercacherefreshtime__current_grade_mitxonline__gte=refresh_time_limit
     )
 
     only_dedp_users = []

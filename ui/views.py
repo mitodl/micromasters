@@ -16,7 +16,6 @@ from django.views.generic import TemplateView, View
 from rolepermissions.checkers import has_role
 from rolepermissions.permissions import available_perm_status
 
-from courses.models import Program
 from micromasters.utils import webpack_dev_server_host
 from micromasters.serializers import serialize_maybe_user
 from profiles.permissions import CanSeeIfNotPrivate
@@ -150,15 +149,10 @@ class SignInView(ReactView):
         """
         context = super().get_context(request)
 
-        program_id = request.GET.get('program', None)
         next_url = request.GET.get('next', None)
-        mitxonline_enabled = settings.FEATURES.get("MITXONLINE_LOGIN", False)
-
-        program = Program.objects.filter(id=program_id[0]).first() if mitxonline_enabled and program_id else None
         params = {"next": next_url}
         return {
             **context,
-            "program": program,
             "login_qs": f"?{urlencode(params)}" if next_url else '',
         }
 
