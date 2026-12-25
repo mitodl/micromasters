@@ -165,7 +165,7 @@ def make_thumbnail(full_size_image, max_dimension):
 
 def full_name(user):
     """
-    returns users full name.
+    Returns the user's full name.
 
     Args:
         user (User): user object.

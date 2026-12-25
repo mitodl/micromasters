@@ -449,7 +449,7 @@ def get_status_for_courserun(course_run, mmtrack):  # pylint: disable=too-many-r
 
 def format_courserun_for_dashboard(course_run, status_for_user, mmtrack, position=1):
     """
-    Helper function that formats a course run adding informations to the fields coming from the DB
+    Helper function that formats a course run adding information to the fields coming from the DB
 
     Args:
         course_run (CourseRun): a course run

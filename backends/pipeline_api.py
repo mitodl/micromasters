@@ -122,7 +122,7 @@ def set_last_update(details, *args, **kwargs):  # pylint: disable=unused-argumen
     profile has been updated.
 
     Args:
-        details (dict): dictionary of informations about the user
+        details (dict): dictionary of information about the user
 
     Returns:
         dict: updated details dictionary
@@ -158,7 +158,7 @@ def limit_one_auth_per_backend(
     social_auths = user_storage.get_social_auth_for_user(user, backend.name)
 
     # if there's at least one social auth and any of them don't match the incoming uid
-    # we have or are trying to add mutltiple accounts
+    # we have or are trying to add multiple accounts
     if social_auths and any(auth.uid != uid for auth in social_auths):
         raise AuthFailed(backend.name, "Another edX account is already linked to your MicroMasters account.")
 
