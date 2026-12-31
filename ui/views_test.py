@@ -573,7 +573,8 @@ class TestProgramPage(ViewsTests):
     def setUp(self):
         super().setUp()
         homepage = HomePage.objects.first()
-        program = ProgramFactory.create(title="Test Program Title", live=True)
+        # program_page.html hides the sign-in links for some program ids (1, 2, 4, 5), so use one it doesn't
+        program = ProgramFactory.create(id=100, title="Test Program Title", live=True)
         self.program_page = ProgramPage(program=program, title="Test Program")
         homepage.add_child(instance=self.program_page)
         self.program_page.save_revision().publish()
