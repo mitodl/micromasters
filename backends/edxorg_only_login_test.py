@@ -98,3 +98,19 @@ def test_two_accounts_with_the_same_email_fail(edxorg_learner):
     with pytest.raises(AuthException):
         mitxonline_login(user.email)
     assert not user.social_auth.filter(provider=BACKEND_MITX_ONLINE).exists()
+
+
+def test_inactive_duplicate_is_ignored(edxorg_learner):
+    """
+    With one active and one inactive account on the email, the learner signs in to the active one.
+    Switching off empty duplicate accounts relies on this.
+    """
+    user, enrollment = edxorg_learner
+    UserFactory.create(email="learner@example.com", is_active=False)
+    users_before = User.objects.count()
+    result = mitxonline_login(user.email)
+
+    assert result == user
+    assert user.social_auth.filter(provider=BACKEND_MITX_ONLINE).exists()
+    assert list(user.programenrollment_set.all()) == [enrollment]
+    assert User.objects.count() == users_before
