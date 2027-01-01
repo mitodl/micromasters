@@ -28,6 +28,7 @@ from dashboard.constants import DEDP_PROGRAM_TITLE
 from dashboard.models import ProgramEnrollment
 from dashboard.utils import get_mmtrack
 from grades import api
+from grades.exceptions import FinalGradeUnavailableException
 from grades.models import FinalGrade
 from grades.serializers import ProctoredExamGradeSerializer
 from micromasters.utils import now_in_utc
@@ -59,12 +60,14 @@ class CourseStatus:
     CAN_UPGRADE = 'can-upgrade'
     MISSED_DEADLINE = 'missed-deadline'
     OFFERED = 'offered'
+    GRADE_UNAVAILABLE = 'grade-unavailable'
 
     @classmethod
     def all_statuses(cls):
         """Helper to get all the statuses"""
         return [cls.PASSED, cls.NOT_PASSED, cls.CURRENTLY_ENROLLED,
-                cls.CAN_UPGRADE, cls.OFFERED, cls.WILL_ATTEND, cls.MISSED_DEADLINE, ]
+                cls.CAN_UPGRADE, cls.OFFERED, cls.WILL_ATTEND, cls.MISSED_DEADLINE,
+                cls.GRADE_UNAVAILABLE, ]
 
 
 class CourseRunStatus:
@@ -78,6 +81,7 @@ class CourseRunStatus:
     CAN_UPGRADE = 'can-upgrade'
     MISSED_DEADLINE = 'missed-deadline'
     NOT_PASSED = 'not-passed'
+    GRADE_UNAVAILABLE = 'grade-unavailable'
 
 
 class CourseFormatConditionalFields:
@@ -296,6 +300,11 @@ def get_info_for_course(course, mmtrack):
         next_run = course.first_unexpired_run()
         if next_run is not None:
             _add_run(next_run, mmtrack, CourseStatus.OFFERED)
+    elif run_status.status == CourseRunStatus.GRADE_UNAVAILABLE:
+        _add_run(run_status.course_run, mmtrack, CourseStatus.GRADE_UNAVAILABLE)
+        next_run = course.first_unexpired_run()
+        if next_run is not None:
+            _add_run(next_run, mmtrack, CourseStatus.OFFERED)
     elif run_status.status == CourseRunStatus.MISSED_DEADLINE:
         _add_run(run_status.course_run, mmtrack, CourseStatus.MISSED_DEADLINE)
         next_run = course.first_unexpired_run()
@@ -338,6 +347,8 @@ def get_info_for_course(course, mmtrack):
             _add_run(run_status.course_run, mmtrack, CourseStatus.CURRENTLY_ENROLLED)
         elif run_status.status == CourseRunStatus.NOT_PASSED:
             _add_run(run_status.course_run, mmtrack, CourseStatus.NOT_PASSED)
+        elif run_status.status == CourseRunStatus.GRADE_UNAVAILABLE:
+            _add_run(run_status.course_run, mmtrack, CourseStatus.GRADE_UNAVAILABLE)
 
     return course_data
 
@@ -411,7 +422,10 @@ def get_status_for_courserun(course_run, mmtrack):  # pylint: disable=too-many-r
         elif course_run.has_frozen_grades:
             # be sure that the user has a final grade or freeze now
             if not mmtrack.has_final_grade(course_run.edx_course_key):
-                api.freeze_user_final_grade(mmtrack.user, course_run, raise_on_exception=True)
+                try:
+                    api.freeze_user_final_grade(mmtrack.user, course_run, raise_on_exception=True)
+                except FinalGradeUnavailableException:
+                    return CourseRunUserStatus(CourseRunStatus.GRADE_UNAVAILABLE, course_run)
             status = CourseRunStatus.CHECK_IF_PASSED
         # this last check needs to be done as last one
         elif course_run.is_past:
@@ -436,7 +450,10 @@ def get_status_for_courserun(course_run, mmtrack):  # pylint: disable=too-many-r
                 if not course_run.has_frozen_grades:
                     status = CourseRunStatus.CAN_UPGRADE
                 else:
-                    final_grade = get_final_grade(mmtrack, course_run)
+                    try:
+                        final_grade = get_final_grade(mmtrack, course_run)
+                    except FinalGradeUnavailableException:
+                        return CourseRunUserStatus(CourseRunStatus.GRADE_UNAVAILABLE, course_run)
                     if final_grade.passed:
                         status = CourseRunStatus.CAN_UPGRADE
                     else:
@@ -492,8 +509,8 @@ def format_courserun_for_dashboard(course_run, status_for_user, mmtrack, positio
             formatted_run['final_grade'] = mmtrack.get_final_grade_percent(course_run.edx_course_key)
         elif course_run.course.should_display_progress:
             formatted_run['current_grade'] = mmtrack.get_current_grade(course_run.edx_course_key)
-    # any other status but "offered" should have the current grade
-    elif status_for_user != CourseStatus.OFFERED:
+    # any other status but "offered" should have the current grade, unless it is known to be out of date
+    elif status_for_user not in (CourseStatus.OFFERED, CourseStatus.GRADE_UNAVAILABLE):
         if mmtrack.has_final_grade(course_run.edx_course_key):
             formatted_run['final_grade'] = mmtrack.get_final_grade_percent(course_run.edx_course_key)
         elif course_run.course.should_display_progress:

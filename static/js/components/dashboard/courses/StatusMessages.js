@@ -17,6 +17,7 @@ import { S } from "../../../lib/sanctuary"
 import {
   courseUpcomingOrCurrent,
   hasFailedCourseRun,
+  hasGradeUnavailableCourseRun,
   futureEnrollableRun,
   isEnrollableRun,
   userIsEnrolled,
@@ -216,6 +217,26 @@ export const calculateMessages = (props: CalculateMessagesProps) => {
         )
       )
     }
+    return S.Just(messages)
+  } else if (
+    hasGradeUnavailableCourseRun(course) &&
+    !hasCurrentlyEnrolledCourseRun(course) &&
+    !course.is_passed
+  ) {
+    // edX.org grades can't be refreshed any more, so we don't know if the user passed
+    messages.push({
+      message: (
+        <div>
+          {"Your final grade for this course is not available. "}
+          <a href={`mailto:${SETTINGS.support_email}`}>Contact us for help.</a>
+        </div>
+      ),
+      ...S.maybe(
+        {},
+        run => ({ action: courseAction(run, COURSE_ACTION_REENROLL) }),
+        futureEnrollableRun(course)
+      )
+    })
     return S.Just(messages)
   } else if (hasCanUpgradeCourseRun(course)) {
     // the course finished but was audited
