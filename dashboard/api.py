@@ -17,7 +17,7 @@ from edx_api.client import EdxApi
 
 from backends import utils
 from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
-                                COURSEWARE_BACKEND_URL, COURSEWARE_BACKENDS)
+                                COURSEWARE_BACKEND_URL, SYNCED_COURSEWARE_BACKENDS)
 from backends.exceptions import InvalidCredentialStored
 from backends.utils import has_social_auth
 from courses.models import CourseRun, ElectiveCourse, Program
@@ -28,6 +28,7 @@ from dashboard.constants import DEDP_PROGRAM_TITLE
 from dashboard.models import ProgramEnrollment
 from dashboard.utils import get_mmtrack
 from grades import api
+from grades.exceptions import FinalGradeUnavailableException
 from grades.models import FinalGrade
 from grades.serializers import ProctoredExamGradeSerializer
 from micromasters.utils import now_in_utc
@@ -36,9 +37,11 @@ from profiles.api import get_social_auth
 
 User = get_user_model()
 
-CACHE_KEY_FAILURE_NUMS_BY_USER = "update_cache_401_failure_numbers"
+# Only MITx Online data is refreshed now. The keys are new so that users counted or excluded
+# because of edX.org refresh failures under the old keys get MITx Online refreshes again.
+CACHE_KEY_FAILURE_NUMS_BY_USER = "update_cache_401_failure_numbers_mitxonline"
 # key that stores user ids to exclude from cache update
-CACHE_KEY_FAILED_USERS_NOT_TO_UPDATE = "failed_cache_update_users_not_to_update"
+CACHE_KEY_FAILED_USERS_NOT_TO_UPDATE = "failed_cache_update_users_not_to_update_mitxonline"
 FIELD_USER_ID_BASE_STR = "user_{0}"
 
 log = logging.getLogger(__name__)
@@ -57,12 +60,14 @@ class CourseStatus:
     CAN_UPGRADE = 'can-upgrade'
     MISSED_DEADLINE = 'missed-deadline'
     OFFERED = 'offered'
+    GRADE_UNAVAILABLE = 'grade-unavailable'
 
     @classmethod
     def all_statuses(cls):
         """Helper to get all the statuses"""
         return [cls.PASSED, cls.NOT_PASSED, cls.CURRENTLY_ENROLLED,
-                cls.CAN_UPGRADE, cls.OFFERED, cls.WILL_ATTEND, cls.MISSED_DEADLINE, ]
+                cls.CAN_UPGRADE, cls.OFFERED, cls.WILL_ATTEND, cls.MISSED_DEADLINE,
+                cls.GRADE_UNAVAILABLE, ]
 
 
 class CourseRunStatus:
@@ -76,6 +81,7 @@ class CourseRunStatus:
     CAN_UPGRADE = 'can-upgrade'
     MISSED_DEADLINE = 'missed-deadline'
     NOT_PASSED = 'not-passed'
+    GRADE_UNAVAILABLE = 'grade-unavailable'
 
 
 class CourseFormatConditionalFields:
@@ -140,7 +146,7 @@ def get_user_program_info(user, *, update_cache=True):
     """
     invalid_backend_credentials = []
     if update_cache:
-        for backend in COURSEWARE_BACKENDS:
+        for backend in SYNCED_COURSEWARE_BACKENDS:
             try:
                 update_cache_for_backend(user, backend)
             except InvalidCredentialStored:
@@ -180,7 +186,6 @@ def get_info_for_program(mmtrack):
     """
     # basic data for the program
     backend = BACKEND_MITX_ONLINE if mmtrack.program.has_mitxonline_courses else BACKEND_EDX_ORG
-    print(has_social_auth(mmtrack.user, backend))
     data = {
         "id": mmtrack.program.pk,
         "description": mmtrack.program.description,
@@ -287,17 +292,22 @@ def get_info_for_course(course, mmtrack):
     run_statuses.remove(run_status)
 
     if run_status.status == CourseRunStatus.NOT_ENROLLED:
-        next_run = course.first_unexpired_run()
+        next_run = course.next_offered_run()
         if next_run is not None:
             _add_run(next_run, mmtrack, CourseStatus.OFFERED)
     elif run_status.status == CourseRunStatus.NOT_PASSED:
         _add_run(run_status.course_run, mmtrack, CourseRunStatus.NOT_PASSED)
-        next_run = course.first_unexpired_run()
+        next_run = course.next_offered_run()
+        if next_run is not None:
+            _add_run(next_run, mmtrack, CourseStatus.OFFERED)
+    elif run_status.status == CourseRunStatus.GRADE_UNAVAILABLE:
+        _add_run(run_status.course_run, mmtrack, CourseStatus.GRADE_UNAVAILABLE)
+        next_run = course.next_offered_run()
         if next_run is not None:
             _add_run(next_run, mmtrack, CourseStatus.OFFERED)
     elif run_status.status == CourseRunStatus.MISSED_DEADLINE:
         _add_run(run_status.course_run, mmtrack, CourseStatus.MISSED_DEADLINE)
-        next_run = course.first_unexpired_run()
+        next_run = course.next_offered_run()
         if next_run is not None:
             _add_run(next_run, mmtrack, CourseStatus.OFFERED)
     elif run_status.status == CourseRunStatus.CURRENTLY_ENROLLED:
@@ -311,7 +321,7 @@ def get_info_for_course(course, mmtrack):
 
         # we want to return the next run, so the user can re-enroll regardless
         # of whether they passed or failed
-        next_run = course.first_unexpired_run()
+        next_run = course.next_offered_run()
         if next_run is not None:
             _add_run(next_run, mmtrack, CourseStatus.OFFERED)
     elif run_status.status == CourseRunStatus.WILL_ATTEND:
@@ -337,6 +347,8 @@ def get_info_for_course(course, mmtrack):
             _add_run(run_status.course_run, mmtrack, CourseStatus.CURRENTLY_ENROLLED)
         elif run_status.status == CourseRunStatus.NOT_PASSED:
             _add_run(run_status.course_run, mmtrack, CourseStatus.NOT_PASSED)
+        elif run_status.status == CourseRunStatus.GRADE_UNAVAILABLE:
+            _add_run(run_status.course_run, mmtrack, CourseStatus.GRADE_UNAVAILABLE)
 
     return course_data
 
@@ -410,7 +422,10 @@ def get_status_for_courserun(course_run, mmtrack):  # pylint: disable=too-many-r
         elif course_run.has_frozen_grades:
             # be sure that the user has a final grade or freeze now
             if not mmtrack.has_final_grade(course_run.edx_course_key):
-                api.freeze_user_final_grade(mmtrack.user, course_run, raise_on_exception=True)
+                try:
+                    api.freeze_user_final_grade(mmtrack.user, course_run, raise_on_exception=True)
+                except FinalGradeUnavailableException:
+                    return CourseRunUserStatus(CourseRunStatus.GRADE_UNAVAILABLE, course_run)
             status = CourseRunStatus.CHECK_IF_PASSED
         # this last check needs to be done as last one
         elif course_run.is_past:
@@ -435,7 +450,10 @@ def get_status_for_courserun(course_run, mmtrack):  # pylint: disable=too-many-r
                 if not course_run.has_frozen_grades:
                     status = CourseRunStatus.CAN_UPGRADE
                 else:
-                    final_grade = get_final_grade(mmtrack, course_run)
+                    try:
+                        final_grade = get_final_grade(mmtrack, course_run)
+                    except FinalGradeUnavailableException:
+                        return CourseRunUserStatus(CourseRunStatus.GRADE_UNAVAILABLE, course_run)
                     if final_grade.passed:
                         status = CourseRunStatus.CAN_UPGRADE
                     else:
@@ -491,8 +509,8 @@ def format_courserun_for_dashboard(course_run, status_for_user, mmtrack, positio
             formatted_run['final_grade'] = mmtrack.get_final_grade_percent(course_run.edx_course_key)
         elif course_run.course.should_display_progress:
             formatted_run['current_grade'] = mmtrack.get_current_grade(course_run.edx_course_key)
-    # any other status but "offered" should have the current grade
-    elif status_for_user != CourseStatus.OFFERED:
+    # any other status but "offered" should have the current grade, unless it is known to be out of date
+    elif status_for_user not in (CourseStatus.OFFERED, CourseStatus.GRADE_UNAVAILABLE):
         if mmtrack.has_final_grade(course_run.edx_course_key):
             formatted_run['final_grade'] = mmtrack.get_final_grade_percent(course_run.edx_course_key)
         elif course_run.course.should_display_progress:
@@ -650,16 +668,18 @@ def calculate_users_to_refresh_in_bulk():
     """
     refresh_time_limit = now_in_utc() - datetime.timedelta(hours=6)
 
-    all_users = User.objects.filter(is_active=True, profile__fake_user=False).exclude(social_auth=None)
+    # only MITx Online data is still refreshed (see SYNCED_COURSEWARE_BACKENDS)
+    all_users = User.objects.filter(
+        is_active=True, profile__fake_user=False, social_auth__provider=BACKEND_MITX_ONLINE
+    ).distinct()
 
     con = get_redis_connection("redis")
     user_ids_invalid_credentials = con.smembers(CACHE_KEY_FAILED_USERS_NOT_TO_UPDATE)
 
     # If one of these fields is null in the database the gte expression will be false, so we will refresh those users
     users_not_expired = all_users.filter(
-        usercacherefreshtime__enrollment__gte=refresh_time_limit,
-        usercacherefreshtime__certificate__gte=refresh_time_limit,
-        usercacherefreshtime__current_grade__gte=refresh_time_limit
+        usercacherefreshtime__enrollment_mitxonline__gte=refresh_time_limit,
+        usercacherefreshtime__current_grade_mitxonline__gte=refresh_time_limit
     )
 
     only_dedp_users = []

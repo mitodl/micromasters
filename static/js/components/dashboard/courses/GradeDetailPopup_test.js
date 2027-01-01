@@ -14,6 +14,7 @@ import {
 import { makeRunPassed, makeRunFailed, makeRunEnrolled } from "./test_util"
 import { EXAM_GRADE, COURSE_GRADE } from "../../../containers/DashboardPage"
 import { formatGrade } from "../util"
+import { STATUS_GRADE_UNAVAILABLE } from "../../../constants"
 
 describe("GradeDetailPopup", () => {
   let sandbox, course, setShowGradeDetailDialogStub
@@ -91,6 +92,18 @@ describe("GradeDetailPopup", () => {
         .at(1)
         .text(),
       `${course.runs[1].year_season}Not passed`
+    )
+  })
+
+  it("shows info for a run with no final grade available", () => {
+    course.runs[1].status = STATUS_GRADE_UNAVAILABLE
+    course.runs[1].final_grade = undefined
+    assert.equal(
+      renderDetailPopup()
+        .find(".course-run-row")
+        .at(1)
+        .text(),
+      `${course.runs[1].year_season}Not available`
     )
   })
 

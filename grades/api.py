@@ -7,12 +7,15 @@ from collections import namedtuple
 from django.contrib.auth import get_user_model
 from django_redis import get_redis_connection
 
+from backends.constants import SYNCED_COURSEWARE_BACKENDS
 from courses.models import ElectivesSet
 from dashboard.api_edx_cache import CachedEdxDataApi, CachedEdxUserData
-from dashboard.models import CachedCurrentGrade, CachedEnrollment
+from dashboard.models import (CachedCurrentGrade, CachedEnrollment,
+                              UserCacheRefreshTime)
 from dashboard.utils import get_mmtrack
 from grades.constants import COURSE_GRADE_WEIGHT, EXAM_GRADE_WEIGHT
-from grades.exceptions import FreezeGradeFailedException
+from grades.exceptions import (FinalGradeUnavailableException,
+                               FreezeGradeFailedException)
 from grades.models import (CombinedFinalGrade, FinalGrade, FinalGradeStatus,
                            MicromastersProgramCertificate,
                            MicromastersProgramCommendation, ProctoredExamGrade)
@@ -20,6 +23,9 @@ from grades.models import (CombinedFinalGrade, FinalGrade, FinalGradeStatus,
 User = get_user_model()
 
 CACHE_KEY_FAILED_USERS_BASE_STR = "failed_users_{0}"
+
+# edX certificate statuses that turn into another status once the certificate is created
+PENDING_CERTIFICATE_STATUSES = ['generating', 'regenerating']
 
 log = logging.getLogger(__name__)
 
@@ -132,6 +138,61 @@ def get_users_without_frozen_final_grade(course_run):
     return User.objects.filter(pk__in=users_in_cache.difference(users_already_processed))
 
 
+def _may_get_certificate(user, course_run):
+    """
+    Whether edX.org may have created a certificate for the learner after the last sync.
+
+    Args:
+        user (User): a django User
+        course_run (CourseRun): a course run model object
+
+    Returns:
+        bool: True if the certificate was still being created, or is missing for a paid learner with a passing grade
+    """
+    run_data = CachedEdxUserData(user, course_run.course.program).get_run_data(course_run.edx_course_key)
+    if run_data.certificate is not None:
+        return run_data.certificate.status in PENDING_CERTIFICATE_STATUSES
+    return run_data.current_grade.passed and run_data.enrollment.mode in ['verified', 'honor']
+
+
+def is_stored_grade_final(user, course_run):
+    """
+    Whether the stored grade can be frozen for a course run whose backend is no longer synced (edX.org).
+
+    A grade last synced before the run ended may be from the middle of the course, so it only counts
+    if it is already a pass.
+
+    Args:
+        user (User): a django User
+        course_run (CourseRun): a course run model object
+
+    Returns:
+        bool: True if the stored grade can be used as the final grade
+    """
+    if not CachedCurrentGrade.objects.filter(user=user, course_run=course_run).exists():
+        return False
+    try:
+        final_grade = get_final_grade(user, course_run)
+    except (AttributeError, TypeError, ValueError):
+        # missing or malformed stored data; anything else (e.g. a database error) may work on the next try
+        log.exception('Invalid grade stored for user "%s" in course %s', user.username, course_run.edx_course_key)
+        return False
+    if final_grade.passed:
+        return True
+    has_exam = course_run.course.has_exam
+    if not has_exam and _may_get_certificate(user, course_run):
+        return False
+    refreshed = UserCacheRefreshTime.objects.filter(user=user).first()
+    if refreshed is None:
+        return False
+    sync_times = [refreshed.current_grade]
+    if not has_exam:
+        # without an exam, the certificate decides whether the learner passed (see _compute_grade_for_non_fa)
+        sync_times.append(refreshed.certificate)
+    ended = course_run.end_date or course_run.freeze_grade_date
+    return all(synced_on and synced_on >= ended for synced_on in sync_times)
+
+
 def freeze_user_final_grade(user, course_run, raise_on_exception=False):
     """
     Public function to freeze final grades for the a user in a course run.
@@ -173,6 +234,15 @@ def freeze_user_final_grade(user, course_run, raise_on_exception=False):
             raise FreezeGradeFailedException(
                 f'Impossible to refresh the edX cache for user "{user.username}" in course {course_run.edx_course_key}'
             ) from ex
+    if course_run.courseware_backend not in SYNCED_COURSEWARE_BACKENDS and not is_stored_grade_final(user, course_run):
+        message = f'No usable final grade stored for user "{user.username}" in course {course_run.edx_course_key}'
+        if raise_on_exception:
+            raise FinalGradeUnavailableException(message)
+        log.info(message)
+        # lets the freeze task complete the run without this user
+        con = get_redis_connection("redis")
+        con.lpush(CACHE_KEY_FAILED_USERS_BASE_STR.format(course_run.edx_course_key), user.id)
+        return None
     # get the final grade for the user in the program
     try:
         final_grade = get_final_grade(user, course_run)

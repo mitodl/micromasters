@@ -22,6 +22,7 @@ import {
   STATUS_PAID_BUT_NOT_ENROLLED,
   STATUS_PASSED,
   STATUS_NOT_PASSED,
+  STATUS_GRADE_UNAVAILABLE,
   COURSEWARE_BACKEND_NAMES
 } from "../../../constants"
 import { courseRunUrl } from "../../../util/courseware"
@@ -211,6 +212,15 @@ describe("Course ProgressMessage", () => {
       makeRunPast(course.runs[0])
       course.runs[0].status = STATUS_NOT_PASSED
       assert.equal(staffCourseInfo(course.runs[0], course), "Did not pass")
+    })
+
+    it("should say the final grade is not available", () => {
+      makeRunPast(course.runs[0])
+      course.runs[0].status = STATUS_GRADE_UNAVAILABLE
+      assert.equal(
+        staffCourseInfo(course.runs[0], course),
+        "Final grade not available"
+      )
     })
 
     it("should return audited, did not pass, if not paid", () => {

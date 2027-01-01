@@ -12,6 +12,7 @@ import {
   STATUS_CAN_UPGRADE,
   STATUS_MISSED_DEADLINE,
   STATUS_CURRENTLY_ENROLLED,
+  STATUS_GRADE_UNAVAILABLE,
   STATUS_PAID_BUT_NOT_ENROLLED,
   DASHBOARD_FORMAT,
   COURSEWARE_BACKEND_NAMES
@@ -88,6 +89,9 @@ export const staffCourseInfo = (courseRun: CourseRun, course: Course) => {
     if (courseRun.status === STATUS_NOT_PASSED) {
       return "Did not pass"
     }
+    if (courseRun.status === STATUS_GRADE_UNAVAILABLE) {
+      return "Final grade not available"
+    }
   }
 }
 
@@ -101,9 +105,12 @@ export default class ProgressMessage extends React.Component {
 
   isCurrentOrPastEnrolled = (courseRun: CourseRun): boolean => {
     if (
-      [STATUS_CURRENTLY_ENROLLED, STATUS_PASSED, STATUS_NOT_PASSED].includes(
-        courseRun.status
-      )
+      [
+        STATUS_CURRENTLY_ENROLLED,
+        STATUS_PASSED,
+        STATUS_NOT_PASSED,
+        STATUS_GRADE_UNAVAILABLE
+      ].includes(courseRun.status)
     ) {
       return true
     } else {

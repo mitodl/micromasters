@@ -10,7 +10,8 @@ from django.db import models
 from django.utils.functional import cached_property
 
 from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
-                                COURSEWARE_BACKENDS)
+                                COURSEWARE_BACKEND_URL, COURSEWARE_BACKENDS,
+                                SYNCED_COURSEWARE_BACKENDS)
 from grades.constants import FinalGradeStatus
 from micromasters.models import TimestampedModel
 from micromasters.utils import first_matching_item, now_in_utc
@@ -58,8 +59,14 @@ class Program(TimestampedModel):
 
     @cached_property
     def enrollable_courseware_backends(self):
-        """ Return the set of courseware backends """
-        return list({run.courseware_backend for run in self.enrollable_course_runs})
+        """
+        Return the set of courseware backends learners can enroll through. edX.org is left out:
+        learners can no longer link an edX.org account to enroll there.
+        """
+        return list({
+            run.courseware_backend for run in self.enrollable_course_runs
+            if run.courseware_backend in SYNCED_COURSEWARE_BACKENDS
+        })
 
     @cached_property
     def has_mitxonline_courses(self):
@@ -112,7 +119,7 @@ class Course(models.Model):
         """
         Construct the course page url
         """
-        course_run = self.first_unexpired_run()
+        course_run = self.next_offered_run()
         if not course_run:
             return ""
         if course_run.enrollment_url:
@@ -120,8 +127,8 @@ class Course(models.Model):
         if not course_run.edx_course_key:
             return ""
         return urllib.parse.urljoin(
-            settings.EDXORG_CALLBACK_URL,
-            f'courses/{course_run.edx_course_key}/about'
+            COURSEWARE_BACKEND_URL[course_run.courseware_backend],
+            f'courses/{course_run.edx_course_key}/'
         )
 
     @property
@@ -137,7 +144,7 @@ class Course(models.Model):
         Return text that contains start and enrollment
         information about the course.
         """
-        course_run = self.first_unexpired_run()
+        course_run = self.next_offered_run()
 
         if self.course_number in settings.ENROLLMENT_BY_ELIGIBILITY_COURSES:
             return "Enrollment by Eligibility"
@@ -172,14 +179,15 @@ class Course(models.Model):
         """
         return any(run.has_frozen_grades for run in self.courserun_set.not_discontinued())
 
-    def first_unexpired_run(self):
+    def next_offered_run(self):
         """
-        Gets the first unexpired CourseRun associated with this Course
+        Gets the first unexpired CourseRun that learners can enroll in through MicroMasters. edX.org runs
+        are left out: enrolling in them is no longer possible.
 
         Returns: CourseRun or None: An unexpired course run
         """
         return first_matching_item(
-            self.courserun_set.not_discontinued(),
+            self.courserun_set.offered(),
             lambda course_run: course_run.is_unexpired
         )
 
@@ -203,6 +211,10 @@ class CourseRunQuerySet(models.QuerySet):
     def not_discontinued(self):
         """Returns a new query that returns runs that aren't discontinued"""
         return self.filter(is_discontinued=False)
+
+    def offered(self):
+        """Returns a new query that returns runs on a courseware backend that learners can still enroll in"""
+        return self.not_discontinued().filter(courseware_backend__in=SYNCED_COURSEWARE_BACKENDS)
 
 
 class CourseRun(models.Model):

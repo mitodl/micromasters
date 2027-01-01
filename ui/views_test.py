@@ -154,15 +154,18 @@ class TestHomePage(ViewsTests):
         self.assertContains(response, f'<a class="mm-minor-action" href="{href}">Sign In</a>')
         self.assertContains(response, f'<a class="mm-minor-action" href="{href}">Create Account</a>')
 
-    def test_signin_page_available_with_mitxonline_direct_login_flag(self):
+    @ddt.data({}, {"MITXONLINE_DIRECT_LOGIN": True})
+    def test_signin_page_offers_only_mitxonline_login(self, features):
         """
-        Verify that the sign in page still works when the MITXONLINE_DIRECT_LOGIN flag is set, so existing
-        learners can still log in to their dashboard (e.g. to view program letters)
+        Verify that the sign in page offers the MITx Online login, keeping the destination,
+        and no longer offers the edX.org login
         """
-        with self.settings(FEATURES={"MITXONLINE_DIRECT_LOGIN": True}):
-            response = self.client.get(reverse('signin'))
+        with self.settings(FEATURES=features):
+            response = self.client.get(reverse('signin'), {'next': '/dashboard/', 'program': '1'})
         assert response.status_code == status.HTTP_200_OK
-        self.assertContains(response, reverse('social:begin', args=['edxorg']))
+        mitxonline_login_url = reverse('social:begin', args=['mitxonline'])
+        self.assertContains(response, f'href="{mitxonline_login_url}?next=%2Fdashboard%2F"', count=1)
+        self.assertNotContains(response, reverse('social:begin', args=['edxorg']))
 
     def test_index_context_anonymous(self):
         """

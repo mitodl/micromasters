@@ -11,6 +11,7 @@ import {
   STATUS_CAN_UPGRADE,
   STATUS_CURRENTLY_ENROLLED,
   STATUS_WILL_ATTEND,
+  STATUS_GRADE_UNAVAILABLE,
   DASHBOARD_FORMAT,
   STATUS_PAID_BUT_NOT_ENROLLED
 } from "../../../constants"
@@ -46,7 +47,8 @@ export const userIsEnrolled = R.compose(
     STATUS_CAN_UPGRADE,
     STATUS_CURRENTLY_ENROLLED,
     STATUS_WILL_ATTEND,
-    STATUS_MISSED_DEADLINE
+    STATUS_MISSED_DEADLINE,
+    STATUS_GRADE_UNAVAILABLE
   ]),
   R.prop("status")
 )
@@ -93,6 +95,11 @@ export const hasMissedDeadlineCourseRun = R.compose(
 
 export const hasFailedCourseRun = R.compose(
   R.any(R.propEq("status", STATUS_NOT_PASSED)),
+  R.prop("runs")
+)
+
+export const hasGradeUnavailableCourseRun = R.compose(
+  R.any(R.propEq("status", STATUS_GRADE_UNAVAILABLE)),
   R.prop("runs")
 )
 

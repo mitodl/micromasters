@@ -17,7 +17,8 @@ from courses.models import ElectiveCourse, ElectivesSet
 from dashboard.api_edx_cache import CachedEdxUserData, UserCachedRunData
 from dashboard.factories import (CachedCertificateFactory,
                                  CachedCurrentGradeFactory,
-                                 CachedEnrollmentFactory)
+                                 CachedEnrollmentFactory,
+                                 UserCacheRefreshTimeFactory)
 from exams.factories import ExamRunFactory
 from grades import api
 from grades.exceptions import FreezeGradeFailedException
@@ -78,6 +79,9 @@ class GradeAPITests(MockedESTestCase):
         }
 
         cls.user_edx_data = CachedEdxUserData(cls.user)
+        # the stored grades were synced after the runs ended, so they can be frozen
+        last_end_date = max(course_run.end_date for course_run in all_course_runs)
+        UserCacheRefreshTimeFactory.create(user=cls.user, current_grade=last_end_date, certificate=last_end_date)
 
     def test_compute_grade_for_fa(self):
         """

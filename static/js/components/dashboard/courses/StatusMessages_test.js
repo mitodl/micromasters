@@ -36,6 +36,7 @@ import {
   DASHBOARD_FORMAT,
   STATUS_PAID_BUT_NOT_ENROLLED,
   STATUS_MISSED_DEADLINE,
+  STATUS_GRADE_UNAVAILABLE,
   COURSE_ACTION_ENROLL
 } from "../../../constants"
 
@@ -351,6 +352,44 @@ describe("Course Status Messages", () => {
           message:
             "The edX course is complete, but upgrades are no longer available."
         }
+      ])
+    })
+
+    it("should say the final grade is not available", () => {
+      makeRunPast(course.runs[0])
+      course.runs[0].status = STATUS_GRADE_UNAVAILABLE
+      course.runs = [course.runs[0]]
+      const messages = calculateMessages(calculateMessagesProps).value
+      assert.equal(messages.length, 1)
+      const mounted = shallow(messages[0]["message"])
+      assert.equal(
+        mounted.text(),
+        "Your final grade for this course is not available. Contact us for help."
+      )
+      assert.equal(
+        mounted.find("a").props().href,
+        `mailto:${SETTINGS.support_email}`
+      )
+      assert.isUndefined(messages[0]["action"])
+    })
+
+    it("should offer re-enrolling if the final grade is not available", () => {
+      makeRunPast(course.runs[0])
+      course.runs[0].status = STATUS_GRADE_UNAVAILABLE
+      makeRunFuture(course.runs[1])
+      const messages = calculateMessages(calculateMessagesProps).value
+      assert.equal(messages.length, 1)
+      assert.equal(messages[0]["action"], "course action was called")
+    })
+
+    it("should only say the course is passed if another run was passed", () => {
+      makeRunPast(course.runs[0])
+      course.runs[0].status = STATUS_GRADE_UNAVAILABLE
+      makeRunPast(course.runs[1])
+      makeRunPassed(course.runs[1])
+      course.is_passed = true
+      assertIsJust(calculateMessages(calculateMessagesProps), [
+        { message: "You passed this course." }
       ])
     })
 

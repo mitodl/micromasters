@@ -11,7 +11,8 @@ from requests.exceptions import HTTPError
 
 from backends import utils
 from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
-                                COURSEWARE_BACKEND_URL)
+                                COURSEWARE_BACKEND_URL,
+                                SYNCED_COURSEWARE_BACKENDS)
 from backends.exceptions import InvalidCredentialStored
 from backends.utils import has_social_auth
 from courses.models import CourseRun
@@ -164,15 +165,13 @@ class CachedEdxDataApi:
         Returns:
             bool
         """
-        edx_cache_fresh = True
-        mitxonline_cache_fresh = True
-
-        if has_social_auth(user, BACKEND_EDX_ORG):
-            edx_cache_fresh = all(cls.is_cache_fresh(user, cache_type) for cache_type in cls.EDX_SUPPORTED_CACHES)
-        if has_social_auth(user, BACKEND_MITX_ONLINE):
-            mitxonline_cache_fresh = all(
-                cls.is_cache_fresh(user, cache_type) for cache_type in cls.MITXONLINE_SUPPORTED_CACHES)
-        return edx_cache_fresh and mitxonline_cache_fresh
+        # edX.org data is no longer refreshed, so its stored data counts as fresh
+        return all(
+            cls.is_cache_fresh(user, cache_type)
+            for provider in SYNCED_COURSEWARE_BACKENDS
+            if has_social_auth(user, provider)
+            for cache_type in cls.CACHE_TYPES_BACKEND[provider]
+        )
 
 
     @classmethod
@@ -371,6 +370,9 @@ class CachedEdxDataApi:
         Returns:
             None
         """
+        if provider not in SYNCED_COURSEWARE_BACKENDS:
+            # the stored certificates and grades are final
+            return
         # get the credentials for the current user for edX
         user_social = get_social_auth(user, provider)
         utils.refresh_user_token(user_social)
