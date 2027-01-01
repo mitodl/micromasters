@@ -29,7 +29,7 @@ describe("courseware utility functions", () => {
       const courseRun = makeRun(0)
       assert.equal(
         courseRunUrl(courseRun),
-        `/edx/courses/${courseRun.course_id}`
+        `${EDX_LINK_BASE}${courseRun.course_id}`
       )
     })
   })

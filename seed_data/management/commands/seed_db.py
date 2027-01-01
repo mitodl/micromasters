@@ -8,7 +8,7 @@ from django.core.management import BaseCommand
 from django.db.models.signals import post_save
 from factory.django import mute_signals
 
-from backends.edxorg import EdxOrgOAuth2
+from backends.constants import BACKEND_EDX_ORG
 from courses.models import (Course, CourseRun, ElectiveCourse, ElectivesSet,
                             Program)
 from dashboard.models import ProgramEnrollment
@@ -85,7 +85,7 @@ def deserialize_user_data(user_data, programs):
     user = deserialize_model_data(User, user_data, username=username)
     # Create social username
     user.social_auth.create(
-        provider=EdxOrgOAuth2.name,
+        provider=BACKEND_EDX_ORG,
         uid=user.username,
     )
     # The user data is generated in this script with mute_signals(post_save)
@@ -105,7 +105,7 @@ def deserialize_dashboard_data(user, user_data, programs):
     fake_course_runs = CourseRun.objects.filter(
         course__program__in=programs
     ).select_related('course__program').all()
-    social_username = get_social_username(user)
+    social_username = get_social_username(user, BACKEND_EDX_ORG)
     enrollment_list = user_data.get('_enrollments', [])
     grade_list = user_data.get('_grades', [])
     deserialize_enrollment_data(user, social_username, fake_course_runs, enrollment_list)

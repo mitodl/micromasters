@@ -5,7 +5,7 @@ Decorator tests
 from django.db.models.signals import post_save
 from factory.django import mute_signals
 
-from backends.edxorg import EdxOrgOAuth2
+from backends.constants import BACKEND_EDX_ORG
 from profiles.factories import ProfileFactory
 from search.base import MockedESTestCase
 from ui.url_utils import DASHBOARD_URL, PROFILE_URL
@@ -26,7 +26,7 @@ class DecoratorTests(MockedESTestCase):
                 filled_out=filled_out,
             )
             profile.user.social_auth.create(
-                provider=EdxOrgOAuth2.name,
+                provider=BACKEND_EDX_ORG,
                 uid=f"{profile.user.username}_edx"
             )
         self.client.force_login(profile.user)

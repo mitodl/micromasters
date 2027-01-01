@@ -11,7 +11,6 @@ declare var SETTINGS: {
     social_auth_providers: Array<string>,
   },
   host: string,
-  edx_base_url: string,
   mitxonline_base_url: string,
   mitxonline_url: string,
   sign_in_url: string,
