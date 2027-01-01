@@ -34,6 +34,8 @@ from roles.models import Role
 from search.base import MockedESTestCase
 from ui.url_utils import DASHBOARD_URL
 
+# pylint: disable=too-many-lines
+
 
 class ViewsTests(MockedESTestCase):
     """
