@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [2027.1.1.1] - 2027-01-01
+
+### Changes
+
+- **refactor: delete the edX.org backend, settings and refresh code** (#5601) by 88967643+Anas12091101@users.noreply.github.com
+- **fix: keep edX.org-era records working without edX.org** (#5600) by 88967643+Anas12091101@users.noreply.github.com
+- **feat: stop calling edX.org and remove the edX.org login** (#5596) by 88967643+Anas12091101@users.noreply.github.com
+- **feat: send Sign In / Create Account straight to MITx Online login** (#5595) by 88967643+Anas12091101@users.noreply.github.com
+
 ## [2026.12.23.1] - 2026-12-23
 
 ### Changes
