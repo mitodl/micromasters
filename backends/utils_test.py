@@ -80,6 +80,14 @@ class RefreshTest(MockedESTestCase):
         utils.refresh_user_token(social_user)
         assert not mock_refresh.called
 
+    def test_refreshed_token_is_reused(self):
+        """A refreshed token is used until it expires, instead of refreshing it every time"""
+        response = {**social_extra_data, "expires_in": 3600}
+        with patch('social_core.backends.oauth.BaseOAuth2.refresh_token', return_value=response) as mock_refresh:
+            utils.refresh_user_token(self.update_social_extra_data({}))
+            utils.refresh_user_token(self.user.social_auth.get(provider=MitxOnlineOAuth2.name))
+        assert mock_refresh.call_count == 1
+
     @patch('backends.mitxonline.MitxOnlineOAuth2.refresh_token', return_value=social_extra_data, autospec=True)
     def test_refresh_400_error_server(self, mock_refresh):
         """Test to check what happens when the OAUTH server returns 400 code"""

@@ -189,6 +189,8 @@ MITXONLINE_URL = get_string('MITXONLINE_URL', '')
 MITXONLINE_STAFF_ACCESS_TOKEN = get_string('MITXONLINE_STAFF_ACCESS_TOKEN', None)
 SOCIAL_AUTH_MITXONLINE_KEY = get_string('MITXONLINE_CLIENT_ID', '')
 SOCIAL_AUTH_MITXONLINE_SECRET = get_string('MITXONLINE_CLIENT_SECRET', '')
+# when the token was last refreshed, so refresh_user_token can reuse it until it expires
+SOCIAL_AUTH_MITXONLINE_EXTRA_DATA = ['updated_at']
 SOCIAL_AUTH_PIPELINE = (
     'social_core.pipeline.social_auth.social_details',
     'social_core.pipeline.social_auth.social_uid',
