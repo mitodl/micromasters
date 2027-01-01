@@ -1,3 +1,4 @@
+/* global SETTINGS: false */
 import React from "react"
 import PropTypes from "prop-types"
 import { Provider } from "react-redux"
@@ -70,5 +71,45 @@ describe("PersonalTab", () => {
       .find("Select")
       .props()
     assert.equal(props.value, selectedProgram.id)
+  })
+
+  it("should not show the terms of service statement by default", () => {
+    const newProfile = { ...USER_PROFILE_RESPONSE, filled_out: false }
+    const wrapper = renderPersonalTab(null, {
+      uneditedProfile: newProfile,
+      profile:         newProfile
+    })
+    assert.isFalse(wrapper.find(".profile-terms-of-service-text").exists())
+  })
+
+  it("should not show the terms of service statement to a learner editing a completed profile", () => {
+    SETTINGS.FEATURES.MITXONLINE_DIRECT_LOGIN = true
+    const wrapper = renderPersonalTab()
+    assert.isTrue(USER_PROFILE_RESPONSE.filled_out)
+    assert.isFalse(wrapper.find(".profile-terms-of-service-text").exists())
+  })
+
+  it("should not show the terms of service statement while the profile is loading", () => {
+    SETTINGS.FEATURES.MITXONLINE_DIRECT_LOGIN = true
+    const wrapper = renderPersonalTab(null, { uneditedProfile: {} })
+    assert.isFalse(wrapper.find(".profile-terms-of-service-text").exists())
+  })
+
+  it("should show the terms of service statement to a new learner with MITx Online direct login", () => {
+    SETTINGS.FEATURES.MITXONLINE_DIRECT_LOGIN = true
+    const newProfile = { ...USER_PROFILE_RESPONSE, filled_out: false }
+    const wrapper = renderPersonalTab(null, {
+      uneditedProfile: newProfile,
+      profile:         newProfile
+    })
+    const terms = wrapper.find(".profile-terms-of-service-text")
+    assert.include(terms.text(), "MITx MicroMasters Terms of Service")
+    assert.equal(
+      terms
+        .find("a")
+        .at(0)
+        .prop("href"),
+      "/terms_of_service"
+    )
   })
 })

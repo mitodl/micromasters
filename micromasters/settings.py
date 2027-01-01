@@ -248,6 +248,7 @@ TEMPLATES = [
                 'social_django.context_processors.login_redirect',
                 'ui.context_processors.api_keys',
                 'ui.context_processors.do_not_track',
+                'ui.context_processors.sign_in',
             ],
         },
     },
@@ -622,6 +623,11 @@ FEATURES = {
     key[len(MM_FEATURES_PREFIX):]: get_any(key, None) for key
     in get_all_config_keys() if key.startswith(MM_FEATURES_PREFIX)
 }
+
+# With FEATURE_MITXONLINE_DIRECT_LOGIN, pages that require a login send anonymous users
+# straight to the MITx Online login (with ?next=) instead of the sign in page.
+if FEATURES.get("MITXONLINE_DIRECT_LOGIN"):
+    LOGIN_URL = "/login/mitxonline/"
 
 MIDDLEWARE_FEATURE_FLAG_QS_PREFIX = get_string("MIDDLEWARE_FEATURE_FLAG_QS_PREFIX", None)
 MIDDLEWARE_FEATURE_FLAG_COOKIE_NAME = get_string('MIDDLEWARE_FEATURE_FLAG_COOKIE_NAME', 'MM_FEATURE_FLAGS')

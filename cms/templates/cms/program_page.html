@@ -90,12 +90,12 @@
                 </a>
             {% else %}
               {% if not authenticated %}
-                <a href="{% url 'signin' %}?program={{page.program.id}}" class="mdl-button hero-button mdl-cell--hide-phone">
+                <a href="{{ SIGN_IN_URL }}{% if not MITXONLINE_DIRECT_LOGIN %}?program={{page.program.id}}{% endif %}" class="mdl-button hero-button mdl-cell--hide-phone">
                   CREATE ACCOUNT
                 </a>
                 <div class="log-in mdl-cell--hide-phone">
                   Already a Member?
-                  <a href="{% url 'signin' %}?program={{page.program.id}}">
+                  <a href="{{ SIGN_IN_URL }}{% if not MITXONLINE_DIRECT_LOGIN %}?program={{page.program.id}}{% endif %}">
                     Sign In
                   </a>
                 </div>

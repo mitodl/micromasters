@@ -21,6 +21,7 @@ from micromasters.utils import webpack_dev_server_host
 from micromasters.serializers import serialize_maybe_user
 from profiles.permissions import CanSeeIfNotPrivate
 from roles.models import Instructor, Staff
+from ui.context_processors import sign_in
 from ui.decorators import require_mandatory_urls
 from ui.templatetags.render_bundle import public_path
 
@@ -54,6 +55,7 @@ class ReactView(View):
                 } for role in user.role_set.all()
             ]
 
+        sign_in_context = sign_in(request)
         js_settings = {
             "gaTrackingID": settings.GA_TRACKING_ID,
             "reactGaDebug": settings.REACT_GA_DEBUG,
@@ -74,7 +76,9 @@ class ReactView(View):
                 "PROGRAM_LEARNERS": settings.FEATURES.get('PROGRAM_LEARNERS_ENABLED', False),
                 "PROGRAM_RECORD_LINK": settings.FEATURES.get('PROGRAM_RECORD_LINK', False),
                 "ENABLE_PROGRAM_LETTER": settings.FEATURES.get('ENABLE_PROGRAM_LETTER', False),
+                "MITXONLINE_DIRECT_LOGIN": sign_in_context["MITXONLINE_DIRECT_LOGIN"],
             },
+            "sign_in_url": sign_in_context["SIGN_IN_URL"],
         }
 
         return {

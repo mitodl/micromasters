@@ -1,3 +1,4 @@
+/* global SETTINGS: false */
 import { assert } from "chai"
 import { shallow } from "enzyme"
 import _ from "lodash"
@@ -120,5 +121,31 @@ describe("ProgramSelector", () => {
     const onChange = wrapper.find(Select).props()["onChange"]
     onChange({ value: unenrolled.id })
     assert(setCurrentProgramEnrollment.calledWith(unenrolled))
+  })
+
+  describe("for an anonymous user", () => {
+    beforeEach(() => {
+      SETTINGS.user = null
+      SETTINGS.program = { id: 1 }
+    })
+
+    it("links Sign In and Create Account to the sign in page by default", () => {
+      const wrapper = renderProgramSelector()
+      assert.equal(wrapper.find(".button-login").prop("href"), "/signin/")
+      assert.equal(wrapper.find(".button-signup").prop("href"), "/signin/")
+    })
+
+    it("links Sign In and Create Account to the MITx Online login with direct login", () => {
+      SETTINGS.sign_in_url = "/login/mitxonline/"
+      const wrapper = renderProgramSelector()
+      assert.equal(
+        wrapper.find(".button-login").prop("href"),
+        "/login/mitxonline/"
+      )
+      assert.equal(
+        wrapper.find(".button-signup").prop("href"),
+        "/login/mitxonline/"
+      )
+    })
   })
 })

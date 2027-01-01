@@ -11,8 +11,8 @@
             Sign Out
           </a>
           {% else %}
-          <a class="mdl-button button-login" href="{% url 'signin' %}">Sign In</a>
-          <a class="mdl-button button-signup" href="{% url 'signin' %}">
+          <a class="mdl-button button-login" href="{{ SIGN_IN_URL }}">Sign In</a>
+          <a class="mdl-button button-signup" href="{{ SIGN_IN_URL }}">
             Create Account
           </a>
           {% endif %}
