@@ -104,7 +104,8 @@ def edxorg_learner():
         "course_id": run.edx_course_key,
         "username": user.username,
     })
-    old = now - timedelta(days=30)
+    # last synced before the run ended: the stored pass still counts
+    old = now - timedelta(days=40)
     UserCacheRefreshTimeFactory.create(user=user, enrollment=old, certificate=old, current_grade=old)
 
     program_certificate = MicromastersProgramCertificateFactory.create(user=user, program=program)
