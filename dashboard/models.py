@@ -36,7 +36,7 @@ class CachedEdxInfoModel(Model):
 
         Args:
             provider (str): name of the courseware backend
-            user (User): an User object
+            user (User): a User object
             program (Program): optional Program to filter on
 
         Returns:
@@ -55,7 +55,7 @@ class CachedEdxInfoModel(Model):
         Returns a queryset containing only the data property for the active records associated with a User
 
         Args:
-            user (User): an User object
+            user (User): a User object
             program (Program): optional Program to filter on
 
         Returns:
@@ -71,7 +71,7 @@ class CachedEdxInfoModel(Model):
 
         Args:
             provider (str): name of the courseware backend
-            user (User): an User object
+            user (User): a User object
 
         Returns:
             list: a list of all the course key fields for the provided user
@@ -81,12 +81,12 @@ class CachedEdxInfoModel(Model):
     @classmethod
     def delete_all_but(cls, user, course_ids_list, provider):
         """
-        Given an user, deletes all her object in the cache but the provided course ids for a given
+        Given a user, deletes all their objects in the cache but the provided course ids for a given
         provider
 
         Args:
             provider (str): name of the courseware backend
-            user (User): an User object
+            user (User): a User object
             course_ids_list (list): a list of course IDs to NOT be deleted
 
         Returns:

@@ -133,7 +133,7 @@ class MicromastersProgramCertificateAdmin(admin.ModelAdmin):
     def user_username(self, obj):  # pylint: disable=missing-docstring
         return obj.user.username
 
-    def has_add_permission(self, *agrs, **kwargs):  # pylint: disable=unused-argument, arguments-differ
+    def has_add_permission(self, *args, **kwargs):  # pylint: disable=unused-argument, arguments-differ
         return False
 
 

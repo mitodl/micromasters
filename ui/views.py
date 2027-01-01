@@ -214,7 +214,7 @@ def page_404(request, *args, **kwargs):  # pylint: disable=unused-argument
 
 def page_500(request, *args, **kwargs):  # pylint: disable=unused-argument
     """
-    Overridden handler for the 404 error pages.
+    Overridden handler for the 500 error pages.
     """
     return standard_error_page(request, 500, "500.html")
 
