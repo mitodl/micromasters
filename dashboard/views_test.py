@@ -649,3 +649,37 @@ class UserExamEnrollmentTest(MockedESTestCase, APITestCase):
         assert resp.data == {'error': UNSUPPORTED_BACKEND_ERROR}
         assert mock_refresh.called is False
         assert mock_edx_api.called is False
+
+    @ddt.data(True, False)
+    @patch('dashboard.views.EdxApi', autospec=True)
+    @patch('backends.utils.refresh_user_token', autospec=True)
+    def test_enrollment_mixed_backends(self, expired, mock_refresh, mock_edx_api):
+        """
+        The exam is on MITx Online if the course has a run there, even if an edX.org run comes first
+        or all the runs have ended
+        """
+        now = now_in_utc()
+        self.course_run.delete()
+        for backend in (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE):
+            CourseRunFactory.create(
+                course=self.exam_run.course,
+                courseware_backend=backend,
+                start_date=now - timedelta(days=90),
+                end_date=now + timedelta(days=-10 if expired else 10),
+                enrollment_start=now - timedelta(days=100),
+                enrollment_end=now + timedelta(days=-20 if expired else 5),
+                upgrade_deadline=None,
+            )
+        unexpired_run = self.exam_run.course.first_unexpired_run()
+        assert (unexpired_run and unexpired_run.courseware_backend) == (
+            None if expired else BACKEND_EDX_ORG
+        )
+
+        resp = self.get_with_mocked_enrollments()
+        assert resp.status_code == status.HTTP_200_OK
+        assert resp.data == {
+            'url': urljoin(COURSEWARE_BACKEND_URL[BACKEND_MITX_ONLINE], f'/courses/{self.exam_course_id}/')
+        }
+        assert mock_refresh.call_count == 1
+        create_enrollment = mock_edx_api.return_value.enrollments.create_verified_student_enrollment
+        assert create_enrollment.call_count == 1

@@ -291,6 +291,37 @@ class FirstUnexpiredRunTests(CourseModelTests):  # pylint: disable=too-many-publ
         assert isinstance(next_run, CourseRun)
         assert next_run.pk == course_run_later.pk
 
+    def test_next_offered_run(self):
+        """
+        next_offered_run skips edX.org runs, expired runs and discontinued runs
+        """
+        current = {
+            'start': self.from_weeks(-1),
+            'end': self.from_weeks(10),
+            'enr_start': self.from_weeks(-5),
+            'enr_end': self.from_weeks(5),
+        }
+        expired = {
+            'start': self.from_weeks(-20),
+            'end': self.from_weeks(-10),
+            'enr_start': self.from_weeks(-25),
+            'enr_end': self.from_weeks(-15),
+        }
+        edxorg_run = self.create_run(**current)
+        CourseRun.objects.filter(pk=edxorg_run.pk).update(courseware_backend=BACKEND_EDX_ORG)
+        assert self.course.first_unexpired_run() == edxorg_run
+        assert self.course.next_offered_run() is None
+
+        expired_run = self.create_run(**expired)
+        discontinued_run = self.create_run(**current)
+        offered_run = self.create_run(**current)
+        CourseRun.objects.filter(pk__in=[expired_run.pk, discontinued_run.pk, offered_run.pk]).update(
+            courseware_backend=BACKEND_MITX_ONLINE
+        )
+        CourseRun.objects.filter(pk=discontinued_run.pk).update(is_discontinued=True)
+        assert self.course.first_unexpired_run() == edxorg_run
+        assert self.course.next_offered_run() == offered_run
+
 
 @ddt
 class CourseTests(CourseModelTests):  # pylint: disable=too-many-public-methods

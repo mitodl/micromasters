@@ -4,6 +4,7 @@ Final grades of edX.org course runs, which can only come from the grades MicroMa
 from datetime import timedelta
 
 import pytest
+from django.db import OperationalError
 from django.urls import reverse
 from django_redis import get_redis_connection
 
@@ -144,6 +145,15 @@ def test_invalid_stored_data_is_not_final(learner, run):
     set_synced(learner, run.end_date + timedelta(days=1))
     CachedEnrollment.objects.filter(user=learner).delete()
     assert is_stored_grade_final(learner, run) is False
+
+
+def test_temporary_error_is_not_hidden(mocker, learner, run):
+    """An error that isn't about the stored data is raised, so the grade isn't reported as unavailable"""
+    set_synced(learner, run.end_date + timedelta(days=1))
+    mocker.patch('grades.api.get_final_grade', side_effect=OperationalError)
+    with pytest.raises(OperationalError):
+        is_stored_grade_final(learner, run)
+
 
 
 def test_only_mitxonline_runs_are_offered(client, learner, run):

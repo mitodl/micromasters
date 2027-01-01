@@ -153,7 +153,8 @@ def is_stored_grade_final(user, course_run):
         return False
     try:
         final_grade = get_final_grade(user, course_run)
-    except Exception:  # pylint: disable=broad-except
+    except (AttributeError, TypeError, ValueError):
+        # missing or malformed stored data; anything else (e.g. a database error) may work on the next try
         log.exception('Invalid grade stored for user "%s" in course %s', user.username, course_run.edx_course_key)
         return False
     if final_grade.passed:

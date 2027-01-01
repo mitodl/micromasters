@@ -16,7 +16,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from backends import utils
-from backends.constants import (BACKEND_MITX_ONLINE, COURSEWARE_BACKEND_URL,
+from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
+                                COURSEWARE_BACKEND_URL,
                                 SYNCED_COURSEWARE_BACKENDS)
 from courses.models import CourseRun
 from dashboard.api import (get_user_program_info,
@@ -174,7 +175,10 @@ class UserExamEnrollment(APIView):
             raise ValidationError('exam course id missing in the request')
 
         exam_run = get_object_or_404(ExamRun, edx_exam_course_key=edx_exam_course_id)
-        provider = exam_run.course.first_unexpired_run().courseware_backend
+        # exams are only on edX.org if the whole course is. Exams can take place after the last run ended,
+        # so this doesn't depend on there being an unexpired run.
+        on_mitxonline = exam_run.course.courserun_set.filter(courseware_backend=BACKEND_MITX_ONLINE).exists()
+        provider = BACKEND_MITX_ONLINE if on_mitxonline else BACKEND_EDX_ORG
         if not ExamAuthorization.objects.filter(
             user=request.user,
             exam_run=exam_run,
