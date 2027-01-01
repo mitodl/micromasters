@@ -2419,7 +2419,7 @@ def test_refresh_missing_social_auth(db, mocker):
     edx_api_init = mocker.patch('dashboard.api.EdxApi', autospec=True, return_value=edx_api)
     update_cache_mock = mocker.patch('dashboard.api.CachedEdxDataApi.update_cache_if_expired')
 
-    api.refresh_user_data(user.id, BACKEND_EDX_ORG)
+    api.refresh_user_data(user.id, BACKEND_MITX_ONLINE)
 
     assert refresh_user_token_mock.called is False
     assert edx_api_init.called is False

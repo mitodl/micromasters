@@ -220,6 +220,9 @@ class CachedEdxDataApi:
         Returns:
             None
         """
+        if provider not in SYNCED_COURSEWARE_BACKENDS:
+            # the stored data of a backend that is no longer synced (edX.org) can't be fetched again
+            return
         # Fetch new data from edX.
         enrollments = edx_client.enrollments.get_student_enrollments()
 
@@ -249,7 +252,9 @@ class CachedEdxDataApi:
         Returns:
             None
         """
-
+        if provider not in SYNCED_COURSEWARE_BACKENDS:
+            # the stored data of a backend that is no longer synced (edX.org) can't be fetched again
+            return
         course_ids = models.CachedEnrollment.active_course_ids(user, provider=provider)
 
         # Current Grades are out of date, so fetch new data from edX.

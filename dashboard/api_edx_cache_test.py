@@ -331,6 +331,16 @@ class CachedEdxDataApiTests(MockedESTestCase):
             courseware_backend=BACKEND_MITX_ONLINE
         )
 
+    def test_edxorg_data_is_never_updated(self):
+        """edX.org data can't be fetched again, so the update functions never touch it"""
+        enrollment = CachedEnrollmentFactory.create(user=self.user, course_run__courseware_backend=BACKEND_EDX_ORG)
+        grade = CachedCurrentGradeFactory.create(user=self.user, course_run=enrollment.course_run)
+        CachedEdxDataApi.update_cached_enrollments(self.user, self.edx_client, BACKEND_EDX_ORG)
+        CachedEdxDataApi.update_cached_current_grades(self.user, self.edx_client, BACKEND_EDX_ORG)
+        enrollment.refresh_from_db()
+        grade.refresh_from_db()
+        assert not UserCacheRefreshTime.objects.filter(user=self.user).exists()
+
     @patch('search.tasks.index_users', autospec=True)
     def test_update_cached_enrollments(self, mocked_index):
         """Test for update_cached_enrollments."""
