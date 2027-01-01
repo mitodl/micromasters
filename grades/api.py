@@ -151,14 +151,22 @@ def is_stored_grade_final(user, course_run):
     """
     if not CachedCurrentGrade.objects.filter(user=user, course_run=course_run).exists():
         return False
-    refreshed = UserCacheRefreshTime.objects.filter(user=user).first()
-    ended = course_run.end_date or course_run.freeze_grade_date
-    # certificates decide whether the learner passed, so they have to be up to date too
-    if refreshed and all(
-            synced_on and synced_on >= ended for synced_on in (refreshed.current_grade, refreshed.certificate)
-    ):
+    try:
+        final_grade = get_final_grade(user, course_run)
+    except Exception:  # pylint: disable=broad-except
+        log.exception('Invalid grade stored for user "%s" in course %s', user.username, course_run.edx_course_key)
+        return False
+    if final_grade.passed:
         return True
-    return bool(get_final_grade(user, course_run).passed)
+    refreshed = UserCacheRefreshTime.objects.filter(user=user).first()
+    if refreshed is None:
+        return False
+    sync_times = [refreshed.current_grade]
+    if not course_run.course.has_exam:
+        # without an exam, the certificate decides whether the learner passed (see _compute_grade_for_non_fa)
+        sync_times.append(refreshed.certificate)
+    ended = course_run.end_date or course_run.freeze_grade_date
+    return all(synced_on and synced_on >= ended for synced_on in sync_times)
 
 
 def freeze_user_final_grade(user, course_run, raise_on_exception=False):

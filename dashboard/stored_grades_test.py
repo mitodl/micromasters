@@ -7,13 +7,14 @@ import pytest
 from django.urls import reverse
 from django_redis import get_redis_connection
 
-from backends.constants import BACKEND_EDX_ORG
+from backends.constants import BACKEND_EDX_ORG, BACKEND_MITX_ONLINE
 from courses.factories import CourseRunFactory, ProgramFactory
 from dashboard.factories import (CachedCertificateFactory,
                                  CachedCurrentGradeFactory,
                                  CachedEnrollmentFactory)
 from dashboard.models import (CachedCurrentGrade, CachedEnrollment,
                               ProgramEnrollment, UserCacheRefreshTime)
+from exams.factories import ExamRunFactory
 from grades.api import (CACHE_KEY_FAILED_USERS_BASE_STR,
                         is_stored_grade_final)
 from grades.models import CourseRunGradingStatus, FinalGrade
@@ -68,14 +69,19 @@ def set_synced(user, synced_on, certificate=None):
     })
 
 
-def get_dashboard_run(client, user):
-    """Load the dashboard API and return the learner's only course run"""
+def get_dashboard_runs(client, user):
+    """Load the dashboard API and return the runs of the learner's only course"""
     client.force_login(user)
     resp = client.get(reverse('dashboard_api', args=[user.username]))
     assert resp.status_code == 200
     [program] = resp.data['programs']
     [course] = program['courses']
-    [run] = course['runs']
+    return course['runs']
+
+
+def get_dashboard_run(client, user):
+    """Load the dashboard API and return the learner's only course run"""
+    [run] = get_dashboard_runs(client, user)
     return run
 
 
@@ -121,6 +127,44 @@ def test_dashboard_freezes_stale_pass(client, learner, run):
     set_synced(learner, run.end_date - timedelta(days=1))
     get_dashboard_run(client, learner)
     assert FinalGrade.objects.get(user=learner, course_run=run).passed is True
+
+
+def test_exam_course_ignores_certificate_sync(learner, run):
+    """In a course with an exam the grade decides, so only the grade has to be synced after the run ended"""
+    set_synced(learner, run.end_date + timedelta(days=1), certificate=run.end_date - timedelta(days=1))
+    assert is_stored_grade_final(learner, run) is False
+    ExamRunFactory.create(course=run.course)
+    assert is_stored_grade_final(learner, run) is True
+    set_synced(learner, run.end_date - timedelta(days=1), certificate=run.end_date + timedelta(days=1))
+    assert is_stored_grade_final(learner, run) is False
+
+
+def test_invalid_stored_data_is_not_final(learner, run):
+    """Stored data that no grade can be computed from is skipped instead of raising"""
+    set_synced(learner, run.end_date + timedelta(days=1))
+    CachedEnrollment.objects.filter(user=learner).delete()
+    assert is_stored_grade_final(learner, run) is False
+
+
+def test_only_mitxonline_runs_are_offered(client, learner, run):
+    """The next run offered is one the learner can enroll in, even if an edX.org run comes first"""
+    CourseRunGradingStatus.objects.create(course_run=run, status='complete')
+    now = now_in_utc()
+    dates = {
+        'course': run.course,
+        'start_date': now + timedelta(days=10),
+        'end_date': now + timedelta(days=90),
+        'enrollment_start': now - timedelta(days=1),
+        'enrollment_end': now + timedelta(days=20),
+    }
+    CourseRunFactory.create(courseware_backend=BACKEND_EDX_ORG, **dates)
+    assert [item['status'] for item in get_dashboard_runs(client, learner)] == ['grade-unavailable']
+
+    offered = CourseRunFactory.create(courseware_backend=BACKEND_MITX_ONLINE, **dates)
+    assert [(item['course_id'], item['status']) for item in get_dashboard_runs(client, learner)] == [
+        (run.edx_course_key, 'grade-unavailable'),
+        (offered.edx_course_key, 'offered'),
+    ]
 
 
 @pytest.mark.parametrize('days, expected', [(1, True), (-1, False)])

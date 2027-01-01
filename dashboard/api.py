@@ -292,22 +292,22 @@ def get_info_for_course(course, mmtrack):
     run_statuses.remove(run_status)
 
     if run_status.status == CourseRunStatus.NOT_ENROLLED:
-        next_run = course.first_unexpired_run()
+        next_run = course.next_offered_run()
         if next_run is not None:
             _add_run(next_run, mmtrack, CourseStatus.OFFERED)
     elif run_status.status == CourseRunStatus.NOT_PASSED:
         _add_run(run_status.course_run, mmtrack, CourseRunStatus.NOT_PASSED)
-        next_run = course.first_unexpired_run()
+        next_run = course.next_offered_run()
         if next_run is not None:
             _add_run(next_run, mmtrack, CourseStatus.OFFERED)
     elif run_status.status == CourseRunStatus.GRADE_UNAVAILABLE:
         _add_run(run_status.course_run, mmtrack, CourseStatus.GRADE_UNAVAILABLE)
-        next_run = course.first_unexpired_run()
+        next_run = course.next_offered_run()
         if next_run is not None:
             _add_run(next_run, mmtrack, CourseStatus.OFFERED)
     elif run_status.status == CourseRunStatus.MISSED_DEADLINE:
         _add_run(run_status.course_run, mmtrack, CourseStatus.MISSED_DEADLINE)
-        next_run = course.first_unexpired_run()
+        next_run = course.next_offered_run()
         if next_run is not None:
             _add_run(next_run, mmtrack, CourseStatus.OFFERED)
     elif run_status.status == CourseRunStatus.CURRENTLY_ENROLLED:
@@ -321,7 +321,7 @@ def get_info_for_course(course, mmtrack):
 
         # we want to return the next run, so the user can re-enroll regardless
         # of whether they passed or failed
-        next_run = course.first_unexpired_run()
+        next_run = course.next_offered_run()
         if next_run is not None:
             _add_run(next_run, mmtrack, CourseStatus.OFFERED)
     elif run_status.status == CourseRunStatus.WILL_ATTEND:

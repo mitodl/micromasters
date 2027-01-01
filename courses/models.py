@@ -190,6 +190,18 @@ class Course(models.Model):
             lambda course_run: course_run.is_unexpired
         )
 
+    def next_offered_run(self):
+        """
+        Gets the first unexpired CourseRun that learners can enroll in through MicroMasters. edX.org runs
+        are left out: enrolling in them is no longer possible.
+
+        Returns: CourseRun or None: An unexpired course run
+        """
+        return first_matching_item(
+            self.courserun_set.not_discontinued().filter(courseware_backend__in=SYNCED_COURSEWARE_BACKENDS),
+            lambda course_run: course_run.is_unexpired
+        )
+
 
 class CourseRunQuerySet(models.QuerySet):
     """

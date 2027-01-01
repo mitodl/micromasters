@@ -808,6 +808,9 @@ class InfoCourseTest(CourseTests):
             edx_key="course-v1:MITx+8.MechCX+2014_T1",
             title="Mechanical"
         )
+        # only MITx Online runs are offered
+        cls.course_run.courseware_backend = BACKEND_MITX_ONLINE
+        cls.course_run.save()
         # and a run that is past and verified
         cls.course_run_ver = cls.create_run(
             cls,
@@ -1057,7 +1060,7 @@ class InfoCourseTest(CourseTests):
             autospec=True,
             side_effect=self.get_mock_run_status_func(
                 api.CourseRunStatus.CHECK_IF_PASSED, self.course_run, api.CourseRunStatus.CHECK_IF_PASSED),
-        ), patch('courses.models.Course.first_unexpired_run', return_value=None):
+        ), patch('courses.models.Course.next_offered_run', return_value=None):
             self.assert_course_equal(
                 self.course,
                 api.get_info_for_course(self.course, self.mmtrack)
@@ -1374,6 +1377,7 @@ class InfoCourseTest(CourseTests):
         })
 
         run1 = CourseRunFactory.create(
+            courseware_backend=BACKEND_MITX_ONLINE,
             start_date=now_in_utc(),
             end_date=None,
             enrollment_start=None,
@@ -1643,7 +1647,9 @@ class UserProgramInfoIntegrationTest(MockedESTestCase):
         """Test that user in enrolled in future run but not enrolled in current course runs"""
         # create course runs for mitxonline backend
         UserSocialAuthFactory.create(user=self.user, provider=BACKEND_MITX_ONLINE)
-        course_run_mitxonline = CourseRunFactory.create(course__program=self.program_fin_aid)
+        course_run_mitxonline = CourseRunFactory.create(
+            course=self.program_fin_aid.course_set.first(), courseware_backend=BACKEND_MITX_ONLINE
+        )
         set_course_run_current(course_run_mitxonline)
 
         program = self.program_non_fin_aid
@@ -1680,7 +1686,9 @@ class UserProgramInfoIntegrationTest(MockedESTestCase):
         """Test that user in enrolled in future run but not enrolled in current course runs"""
         # create course runs for mitxonline backend
         UserSocialAuthFactory.create(user=self.user, provider=BACKEND_MITX_ONLINE)
-        course_run_mitxonline = CourseRunFactory.create(course__program=self.program_fin_aid)
+        course_run_mitxonline = CourseRunFactory.create(
+            course=self.program_fin_aid.course_set.first(), courseware_backend=BACKEND_MITX_ONLINE
+        )
         set_course_run_current(course_run_mitxonline)
 
         program = self.program_non_fin_aid
