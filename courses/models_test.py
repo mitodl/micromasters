@@ -6,9 +6,9 @@ from urllib.parse import urljoin
 
 from ddt import data, ddt, unpack
 from django.core.exceptions import ImproperlyConfigured
-from django.test import override_settings
 
-from backends.constants import BACKEND_EDX_ORG, BACKEND_MITX_ONLINE
+from backends.constants import (BACKEND_EDX_ORG, BACKEND_MITX_ONLINE,
+                                COURSEWARE_BACKEND_URL)
 from courses.factories import CourseFactory, CourseRunFactory, ProgramFactory
 from courses.models import CourseRun
 from exams.factories import ExamRunFactory
@@ -16,8 +16,6 @@ from grades.constants import FinalGradeStatus
 from grades.models import CourseRunGradingStatus
 from micromasters.utils import now_in_utc
 from search.base import MockedESTestCase
-
-BASE_URL = "http://base.url/"
 
 
 @ddt
@@ -121,6 +119,7 @@ class CourseModelTests(MockedESTestCase):
             enrollment_end=enr_end,
             upgrade_deadline=upgrade_deadline,
             freeze_grade_date=freeze_grade_date,
+            courseware_backend=BACKEND_MITX_ONLINE,
         )
 
     def from_weeks(self, weeks):
@@ -178,14 +177,14 @@ class HasFrozenRunsTests(CourseModelTests):
 # Silencing a pylint warning caused by ddt
 # pylint: disable=too-many-arguments
 @ddt
-class FirstUnexpiredRunTests(CourseModelTests):  # pylint: disable=too-many-public-methods
-    """Tests for first_unexpired_run function"""
+class NextOfferedRunTests(CourseModelTests):  # pylint: disable=too-many-public-methods
+    """Tests for next_offered_run function"""
 
     def test_no_run(self):
         """
         No run available
         """
-        assert self.course.first_unexpired_run() is None
+        assert self.course.next_offered_run() is None
 
     @data(
         # course past, enrollment past
@@ -212,7 +211,7 @@ class FirstUnexpiredRunTests(CourseModelTests):  # pylint: disable=too-many-publ
     @unpack
     def test_run(self, start_weeks, end_weeks, enr_start_weeks, enr_end_weeks, is_run):
         """
-        Test first_unexpired_run for different values
+        Test next_offered_run for different values
         """
         course_run = self.create_run(
             start=self.from_weeks(start_weeks),
@@ -220,7 +219,7 @@ class FirstUnexpiredRunTests(CourseModelTests):  # pylint: disable=too-many-publ
             enr_start=self.from_weeks(enr_start_weeks),
             enr_end=self.from_weeks(enr_end_weeks),
         )
-        unexpired_run = self.course.first_unexpired_run()
+        unexpired_run = self.course.next_offered_run()
         if is_run:
             assert unexpired_run == course_run
         else:
@@ -243,7 +242,7 @@ class FirstUnexpiredRunTests(CourseModelTests):  # pylint: disable=too-many-publ
             enr_start=self.from_weeks(40),
             enr_end=self.from_weeks(50),
         )
-        next_run = self.course.first_unexpired_run()
+        next_run = self.course.next_offered_run()
         assert isinstance(next_run, CourseRun)
         assert next_run.pk == course_run.pk
 
@@ -264,7 +263,7 @@ class FirstUnexpiredRunTests(CourseModelTests):  # pylint: disable=too-many-publ
             enr_start=self.from_weeks(40),
             enr_end=self.from_weeks(50),
         )
-        next_run = self.course.first_unexpired_run()
+        next_run = self.course.next_offered_run()
         assert isinstance(next_run, CourseRun)
         assert next_run.pk == course_run.pk
 
@@ -287,11 +286,11 @@ class FirstUnexpiredRunTests(CourseModelTests):  # pylint: disable=too-many-publ
             enr_start=self.from_weeks(0),
             enr_end=self.from_weeks(5),
         )
-        next_run = self.course.first_unexpired_run()
+        next_run = self.course.next_offered_run()
         assert isinstance(next_run, CourseRun)
         assert next_run.pk == course_run_later.pk
 
-    def test_next_offered_run(self):
+    def test_only_synced_backends(self):
         """
         next_offered_run skips edX.org runs, expired runs and discontinued runs
         """
@@ -309,17 +308,14 @@ class FirstUnexpiredRunTests(CourseModelTests):  # pylint: disable=too-many-publ
         }
         edxorg_run = self.create_run(**current)
         CourseRun.objects.filter(pk=edxorg_run.pk).update(courseware_backend=BACKEND_EDX_ORG)
-        assert self.course.first_unexpired_run() == edxorg_run
         assert self.course.next_offered_run() is None
+        assert self.course.url == ""
+        assert self.course.enrollment_text == "Not available"
 
-        expired_run = self.create_run(**expired)
+        self.create_run(**expired)
         discontinued_run = self.create_run(**current)
         offered_run = self.create_run(**current)
-        CourseRun.objects.filter(pk__in=[expired_run.pk, discontinued_run.pk, offered_run.pk]).update(
-            courseware_backend=BACKEND_MITX_ONLINE
-        )
         CourseRun.objects.filter(pk=discontinued_run.pk).update(is_discontinued=True)
-        assert self.course.first_unexpired_run() == edxorg_run
         assert self.course.next_offered_run() == offered_run
 
 
@@ -385,6 +381,7 @@ class CourseTests(CourseModelTests):  # pylint: disable=too-many-public-methods
             enrollment_end=None,
             enrollment_url=None,
             edx_course_key=None,
+            courseware_backend=BACKEND_MITX_ONLINE,
         )
         assert course_run.course.url == ""
 
@@ -397,11 +394,11 @@ class CourseTests(CourseModelTests):  # pylint: disable=too-many-public-methods
             enrollment_start=self.from_weeks(-1),
             enrollment_end=None,
             enrollment_url="http://enrollment.url/",
-            edx_course_key="course_key"
+            edx_course_key="course_key",
+            courseware_backend=BACKEND_MITX_ONLINE,
         )
         assert course_run.course.url == "http://enrollment.url/"
 
-    @override_settings(EDXORG_CALLBACK_URL=BASE_URL)
     def test_url_with_course_key(self):
         """Test course url with a course key and no enrollment_url"""
         course_run = CourseRunFactory.create(
@@ -411,10 +408,11 @@ class CourseTests(CourseModelTests):  # pylint: disable=too-many-public-methods
             enrollment_start=self.from_weeks(-1),
             enrollment_end=None,
             enrollment_url=None,
-            edx_course_key="course_key"
+            edx_course_key="course_key",
+            courseware_backend=BACKEND_MITX_ONLINE,
         )
         expected = urljoin(
-            BASE_URL,
+            COURSEWARE_BACKEND_URL[BACKEND_MITX_ONLINE],
             f'courses/{course_run.edx_course_key}/about'
         )
         assert course_run.course.url == expected

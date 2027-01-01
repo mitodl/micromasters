@@ -670,10 +670,6 @@ class UserExamEnrollmentTest(MockedESTestCase, APITestCase):
                 enrollment_end=now + timedelta(days=-20 if expired else 5),
                 upgrade_deadline=None,
             )
-        unexpired_run = self.exam_run.course.first_unexpired_run()
-        assert (unexpired_run and unexpired_run.courseware_backend) == (
-            None if expired else BACKEND_EDX_ORG
-        )
 
         resp = self.get_with_mocked_enrollments()
         assert resp.status_code == status.HTTP_200_OK

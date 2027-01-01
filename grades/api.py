@@ -10,8 +10,8 @@ from django_redis import get_redis_connection
 from backends.constants import SYNCED_COURSEWARE_BACKENDS
 from courses.models import ElectivesSet
 from dashboard.api_edx_cache import CachedEdxDataApi, CachedEdxUserData
-from dashboard.models import (CachedCurrentGrade, CachedEnrollment,
-                              UserCacheRefreshTime)
+from dashboard.models import (CachedCertificate, CachedCurrentGrade,
+                              CachedEnrollment, UserCacheRefreshTime)
 from dashboard.utils import get_mmtrack
 from grades.constants import COURSE_GRADE_WEIGHT, EXAM_GRADE_WEIGHT
 from grades.exceptions import (FinalGradeUnavailableException,
@@ -23,6 +23,9 @@ from grades.models import (CombinedFinalGrade, FinalGrade, FinalGradeStatus,
 User = get_user_model()
 
 CACHE_KEY_FAILED_USERS_BASE_STR = "failed_users_{0}"
+
+# edX certificate statuses that turn into another status once the certificate is created
+PENDING_CERTIFICATE_STATUSES = ['generating', 'regenerating']
 
 log = logging.getLogger(__name__)
 
@@ -159,11 +162,17 @@ def is_stored_grade_final(user, course_run):
         return False
     if final_grade.passed:
         return True
+    has_exam = course_run.course.has_exam
+    if not has_exam and CachedCertificate.objects.filter(
+            user=user, course_run=course_run, data__status__in=PENDING_CERTIFICATE_STATUSES
+    ).exists():
+        # edX.org was still creating the certificate, so the learner may have passed
+        return False
     refreshed = UserCacheRefreshTime.objects.filter(user=user).first()
     if refreshed is None:
         return False
     sync_times = [refreshed.current_grade]
-    if not course_run.course.has_exam:
+    if not has_exam:
         # without an exam, the certificate decides whether the learner passed (see _compute_grade_for_non_fa)
         sync_times.append(refreshed.certificate)
     ended = course_run.end_date or course_run.freeze_grade_date

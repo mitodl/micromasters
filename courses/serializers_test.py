@@ -40,7 +40,7 @@ class CourseSerializerTests(MockedESTestCase):
         """
         Make sure the course URL serializes properly
         """
-        course_run = CourseRunFactory.create()
+        course_run = CourseRunFactory.create(courseware_backend=BACKEND_MITX_ONLINE)
         course = course_run.course
         data = CourseSerializer(course).data
         assert data['url'] == course_run.enrollment_url

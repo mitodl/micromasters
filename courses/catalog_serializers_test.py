@@ -1,6 +1,7 @@
 """Tests for the catalog serializers"""
 import pytest
 
+from backends.constants import BACKEND_MITX_ONLINE
 from cms.factories import ProgramPageFactory
 from cms.models import ProgramFaculty
 from courses.catalog_serializers import CatalogProgramSerializer
@@ -17,7 +18,7 @@ def test_catalog_program_serializer(has_page, has_thumbnail):
     program = page.program if page else ProgramFactory.create()
     courses = CourseFactory.create_batch(3, program=program)
     for course in courses:
-        CourseRunFactory.create_batch(2, course=course)
+        CourseRunFactory.create_batch(2, course=course, courseware_backend=BACKEND_MITX_ONLINE)
     faculty_name = "faculty"
     if has_page:
         ProgramFaculty.objects.create(
@@ -54,8 +55,8 @@ def test_catalog_program_serializer(has_page, has_thumbnail):
         } for course in courses],
         'topics': [{'name': topic.name} for topic in program.topics.iterator()],
         "instructors": [{"name": faculty_name}] if has_page else [],
-        "start_date": courses[0].first_unexpired_run().start_date,
-        "enrollment_start": courses[0].first_unexpired_run().enrollment_start,
+        "start_date": courses[0].next_offered_run().start_date,
+        "enrollment_start": courses[0].next_offered_run().enrollment_start,
         "end_date": courses[-1].courserun_set.last().end_date,
         "total_price": str(program.price * program.num_required_courses),
     }

@@ -147,6 +147,18 @@ def test_invalid_stored_data_is_not_final(learner, run):
     assert is_stored_grade_final(learner, run) is False
 
 
+@pytest.mark.parametrize('status, expected', [('generating', False), ('regenerating', False), ('notpassing', True)])
+def test_pending_certificate_is_not_final(learner, run, status, expected):
+    """A certificate edX.org was still creating isn't a fail, unless the course has an exam (the grade decides)"""
+    set_synced(learner, run.end_date + timedelta(days=1))
+    certificate = CachedCertificateFactory.create(user=learner, course_run=run)
+    certificate.data['status'] = status
+    certificate.save()
+    assert is_stored_grade_final(learner, run) is expected
+    ExamRunFactory.create(course=run.course)
+    assert is_stored_grade_final(learner, run) is True
+
+
 def test_temporary_error_is_not_hidden(mocker, learner, run):
     """An error that isn't about the stored data is raised, so the grade isn't reported as unavailable"""
     set_synced(learner, run.end_date + timedelta(days=1))
