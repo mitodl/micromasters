@@ -1,5 +1,5 @@
 """
-EdX.org backend for Python Social Auth
+Base Open edX backend for Python Social Auth
 """
 import abc
 from urllib.parse import urljoin
@@ -41,7 +41,6 @@ class BaseEdxOAuth2(abc.ABC, BaseOAuth2):
     Base edx OAuth2 authentication backend
     """
 
-    name = "edxorg"
     ID_KEY = "edx_id"
     REQUEST_TOKEN_URL = None
     AUTH_CALLBACK_URL = None
