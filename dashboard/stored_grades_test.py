@@ -159,6 +159,32 @@ def test_pending_certificate_is_not_final(learner, run, status, expected):
     assert is_stored_grade_final(learner, run) is True
 
 
+@pytest.mark.parametrize('mode, expected', [('verified', False), ('honor', False), ('audit', True)])
+def test_passing_grade_without_certificate_is_not_final(learner, run, mode, expected):
+    """A paid learner with a passing grade may have got the certificate after the last sync"""
+    set_synced(learner, run.end_date + timedelta(days=1))
+    enrollment = CachedEnrollment.objects.get(user=learner, course_run=run)
+    enrollment.data['mode'] = mode
+    enrollment.save()
+    grade = CachedCurrentGrade.objects.get(user=learner, course_run=run)
+    grade.data.update(passed=True, percent=0.85)
+    grade.save()
+    assert is_stored_grade_final(learner, run) is expected
+    ExamRunFactory.create(course=run.course)
+    assert is_stored_grade_final(learner, run) is True
+
+
+def test_dashboard_passing_grade_without_certificate(client, learner, run):
+    """A passing grade without a certificate is shown as unavailable, not saved as a fail"""
+    CourseRunGradingStatus.objects.create(course_run=run, status='complete')
+    set_synced(learner, run.end_date + timedelta(days=1))
+    grade = CachedCurrentGrade.objects.get(user=learner, course_run=run)
+    grade.data.update(passed=True, percent=0.85)
+    grade.save()
+    assert get_dashboard_run(client, learner)['status'] == 'grade-unavailable'
+    assert not FinalGrade.objects.filter(user=learner).exists()
+
+
 def test_temporary_error_is_not_hidden(mocker, learner, run):
     """An error that isn't about the stored data is raised, so the grade isn't reported as unavailable"""
     set_synced(learner, run.end_date + timedelta(days=1))

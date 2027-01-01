@@ -10,8 +10,8 @@ from django_redis import get_redis_connection
 from backends.constants import SYNCED_COURSEWARE_BACKENDS
 from courses.models import ElectivesSet
 from dashboard.api_edx_cache import CachedEdxDataApi, CachedEdxUserData
-from dashboard.models import (CachedCertificate, CachedCurrentGrade,
-                              CachedEnrollment, UserCacheRefreshTime)
+from dashboard.models import (CachedCurrentGrade, CachedEnrollment,
+                              UserCacheRefreshTime)
 from dashboard.utils import get_mmtrack
 from grades.constants import COURSE_GRADE_WEIGHT, EXAM_GRADE_WEIGHT
 from grades.exceptions import (FinalGradeUnavailableException,
@@ -138,6 +138,23 @@ def get_users_without_frozen_final_grade(course_run):
     return User.objects.filter(pk__in=users_in_cache.difference(users_already_processed))
 
 
+def _may_get_certificate(user, course_run):
+    """
+    Whether edX.org may have created a certificate for the learner after the last sync.
+
+    Args:
+        user (User): a django User
+        course_run (CourseRun): a course run model object
+
+    Returns:
+        bool: True if the certificate was still being created, or is missing for a paid learner with a passing grade
+    """
+    run_data = CachedEdxUserData(user, course_run.course.program).get_run_data(course_run.edx_course_key)
+    if run_data.certificate is not None:
+        return run_data.certificate.status in PENDING_CERTIFICATE_STATUSES
+    return run_data.current_grade.passed and run_data.enrollment.mode in ['verified', 'honor']
+
+
 def is_stored_grade_final(user, course_run):
     """
     Whether the stored grade can be frozen for a course run whose backend is no longer synced (edX.org).
@@ -163,10 +180,7 @@ def is_stored_grade_final(user, course_run):
     if final_grade.passed:
         return True
     has_exam = course_run.course.has_exam
-    if not has_exam and CachedCertificate.objects.filter(
-            user=user, course_run=course_run, data__status__in=PENDING_CERTIFICATE_STATUSES
-    ).exists():
-        # edX.org was still creating the certificate, so the learner may have passed
+    if not has_exam and _may_get_certificate(user, course_run):
         return False
     refreshed = UserCacheRefreshTime.objects.filter(user=user).first()
     if refreshed is None:
