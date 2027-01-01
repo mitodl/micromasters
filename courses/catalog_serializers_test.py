@@ -1,11 +1,14 @@
 """Tests for the catalog serializers"""
+from datetime import timedelta
+
 import pytest
 
-from backends.constants import BACKEND_MITX_ONLINE
+from backends.constants import BACKEND_EDX_ORG, BACKEND_MITX_ONLINE
 from cms.factories import ProgramPageFactory
 from cms.models import ProgramFaculty
 from courses.catalog_serializers import CatalogProgramSerializer
 from courses.factories import CourseFactory, CourseRunFactory, ProgramFactory
+from micromasters.utils import now_in_utc
 
 
 @pytest.mark.django_db
@@ -60,3 +63,33 @@ def test_catalog_program_serializer(has_page, has_thumbnail):
         "end_date": courses[-1].courserun_set.last().end_date,
         "total_price": str(program.price * program.num_required_courses),
     }
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("mocked_opensearch")
+def test_catalog_program_dates_skip_edxorg():
+    """The program dates only come from runs learners can enroll in, not from edX.org runs"""
+    now = now_in_utc()
+    course = CourseFactory.create()
+
+    def create_run(backend, start_days):
+        """Create an unexpired run"""
+        return CourseRunFactory.create(
+            course=course,
+            courseware_backend=backend,
+            start_date=now + timedelta(days=start_days),
+            end_date=now + timedelta(days=start_days + 90),
+            enrollment_start=now + timedelta(days=start_days - 10),
+            enrollment_end=now + timedelta(days=start_days + 20),
+        )
+
+    create_run(BACKEND_EDX_ORG, 5)
+    create_run(BACKEND_EDX_ORG, 50)
+    serialized = CatalogProgramSerializer(course.program).data
+    assert [serialized[key] for key in ("start_date", "end_date", "enrollment_start")] == [None, None, None]
+
+    run = create_run(BACKEND_MITX_ONLINE, 20)
+    serialized = CatalogProgramSerializer(course.program).data
+    assert serialized["start_date"] == run.start_date
+    assert serialized["end_date"] == run.end_date
+    assert serialized["enrollment_start"] == run.enrollment_start

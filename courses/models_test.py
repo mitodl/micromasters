@@ -413,7 +413,7 @@ class CourseTests(CourseModelTests):  # pylint: disable=too-many-public-methods
         )
         expected = urljoin(
             COURSEWARE_BACKEND_URL[BACKEND_MITX_ONLINE],
-            f'courses/{course_run.edx_course_key}/about'
+            f'courses/{course_run.edx_course_key}/'
         )
         assert course_run.course.url == expected
 

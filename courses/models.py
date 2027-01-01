@@ -128,7 +128,7 @@ class Course(models.Model):
             return ""
         return urllib.parse.urljoin(
             COURSEWARE_BACKEND_URL[course_run.courseware_backend],
-            f'courses/{course_run.edx_course_key}/about'
+            f'courses/{course_run.edx_course_key}/'
         )
 
     @property
@@ -187,7 +187,7 @@ class Course(models.Model):
         Returns: CourseRun or None: An unexpired course run
         """
         return first_matching_item(
-            self.courserun_set.not_discontinued().filter(courseware_backend__in=SYNCED_COURSEWARE_BACKENDS),
+            self.courserun_set.offered(),
             lambda course_run: course_run.is_unexpired
         )
 
@@ -211,6 +211,10 @@ class CourseRunQuerySet(models.QuerySet):
     def not_discontinued(self):
         """Returns a new query that returns runs that aren't discontinued"""
         return self.filter(is_discontinued=False)
+
+    def offered(self):
+        """Returns a new query that returns runs on a courseware backend that learners can still enroll in"""
+        return self.not_discontinued().filter(courseware_backend__in=SYNCED_COURSEWARE_BACKENDS)
 
 
 class CourseRun(models.Model):
